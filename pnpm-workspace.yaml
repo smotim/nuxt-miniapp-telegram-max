@@ -4,3 +4,9 @@ packages:
 allowBuilds:
   esbuild: true
   unrs-resolver: true
+
+# minimatch <11.0.1 (GHSA-g3hv-75wg-m249) reaches the playground through
+# nitropack › archiver › readdir-glob@3. readdir-glob 4 differs only by
+# minimatch 11. Remove once archiver accepts readdir-glob ^4.
+overrides:
+  'readdir-glob@<4': ^4.0.0
