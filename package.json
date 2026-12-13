@@ -1,7 +1,7 @@
 {
   "name": "nuxt-miniapp-telegram-max",
   "version": "0.1.2",
-  "description": "Telegram and MAX Mini Apps for Nuxt: one SSR-safe API for both messengers and the plain website, plus init data validation on the server",
+  "description": "Telegram and MAX Mini Apps: one SSR-safe API for both messengers and the plain website, plus init data validation on the server",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/smotim/nuxt-miniapp-telegram-max.git"
