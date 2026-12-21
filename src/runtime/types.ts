@@ -31,6 +31,8 @@ export interface MiniAppInitData {
   authDate: number | null
   hash: string | null
   queryId?: string
+  /** Telegram, Bot API 10.1: the app was opened for a join request; the bot answers it with `answerChatJoinRequestQuery`. */
+  chatJoinRequestQueryId?: string
   startParam?: string
   user?: MiniAppUser
   receiver?: MiniAppUser

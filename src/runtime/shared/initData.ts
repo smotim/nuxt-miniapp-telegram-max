@@ -38,6 +38,7 @@ export function parseInitData(raw: string): MiniAppInitData {
     authDate: fields.auth_date && Number.isInteger(authDate) ? authDate : null,
     hash: fields.hash || null,
     queryId: fields.query_id || undefined,
+    chatJoinRequestQueryId: fields.chat_join_request_query_id || undefined,
     startParam: fields.start_param || undefined,
     user: parseJson<MiniAppUser>(fields.user),
     receiver: parseJson<MiniAppUser>(fields.receiver),

@@ -35,6 +35,13 @@ describe('parseInitData', () => {
     expect(data.authDate).toBe(1761580800)
   })
 
+  it('reads the query of a chat join request', () => {
+    const data = parseInitData('auth_date=1&chat_join_request_query_id=AAE5&chat=%7B%22id%22%3A-100%2C%22type%22%3A%22supergroup%22%7D&hash=x')
+    expect(data.chatJoinRequestQueryId).toBe('AAE5')
+    expect(data.chat).toMatchObject({ id: -100, type: 'supergroup' })
+    expect(parseInitData(PHP_SIGNED).chatJoinRequestQueryId).toBeUndefined()
+  })
+
   it('leaves out JSON it cannot read', () => {
     expect(parseInitData('user=%7Bbroken&auth_date=x').user).toBeUndefined()
     expect(parseInitData('auth_date=x').authDate).toBeNull()
