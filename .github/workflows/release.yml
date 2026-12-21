@@ -27,15 +27,12 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Node 26 bundles npm 11.21, enough for trusted publishing (11.5.1+).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version: 26.15.1
           cache: pnpm
           registry-url: https://registry.npmjs.org
-
-      # Trusted publishing needs npm 11.5.1 or later.
-      - name: npm with trusted publishing
-        run: npm install -g npm@^11.5.1
 
       - name: The tag matches package.json
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
