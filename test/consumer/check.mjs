@@ -18,10 +18,10 @@ let server
 
 const pnpm = (...args) => execFileSync('pnpm', args, { cwd: directory, stdio: 'inherit' })
 
-async function get(path) {
+async function get(path, headers) {
   for (let attempt = 0; attempt < 100; attempt++) {
     try {
-      return await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'manual' })
+      return await fetch(`http://127.0.0.1:${PORT}${path}`, { redirect: 'manual', headers })
     }
     catch {
       await setTimeout(100)
@@ -44,7 +44,7 @@ try {
 
   server = spawn(process.execPath, ['.output/server/index.mjs'], { cwd: directory, env: { ...process.env, HOST: '127.0.0.1', PORT }, stdio: 'inherit' })
   assert.match(await (await get('/')).text(), /mini-app-/)
-  assert.equal((await get('/?tgWebAppStartParam=event_42')).headers.get('location'), '/events/42')
+  assert.equal((await get('/?tgWebAppStartParam=event_42', { accept: 'text/html' })).headers.get('location'), '/events/42')
   const refused = await get('/api/me')
   assert.deepEqual([refused.status, (await refused.json()).data], [401, { reason: 'missing' }])
 }

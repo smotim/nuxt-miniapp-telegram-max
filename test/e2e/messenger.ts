@@ -121,6 +121,11 @@ export function telegramVersion(page: NuxtPage): Promise<string> {
   return page.evaluate(() => (window as unknown as { Telegram: { WebApp: { version: string } } }).Telegram.WebApp.version)
 }
 
+/** The start parameter for any page of the fixture: `shared/startRoute.ts` there reads it. */
+export function startParamTo(route: string): string {
+  return `to_${Buffer.from(route).toString('base64url')}`
+}
+
 export interface LaunchOptions {
   path?: string
   /** The fragment of the app's own link: a messenger puts its parameters after it. */

@@ -1,4 +1,4 @@
-import { defineEventHandler, sendRedirect, setResponseHeader } from 'h3'
+import { defineEventHandler, getHeader, sendRedirect, setResponseHeader } from 'h3'
 import { joinURL } from 'ufo'
 import { useRuntimeConfig } from '#imports'
 import { findStartPage, takeStartParam } from '../../shared/startPage'
@@ -11,6 +11,10 @@ import { findStartPage, takeStartParam } from '../../shared/startPage'
  */
 export default defineEventHandler((event) => {
   if (event.method !== 'GET' && event.method !== 'HEAD') return
+  // The app's API may be given the query of the page. Without the header it may
+  // be a page as well: CloudFront takes it away unless told otherwise.
+  const accept = getHeader(event, 'accept')
+  if (accept && !accept.includes('text/html')) return
 
   const query = new URLSearchParams(event.path.replace(/^[^?]*/, ''))
   const startParam = takeStartParam(query)
