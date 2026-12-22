@@ -69,7 +69,7 @@ describe('the SDK of a messenger', async () => {
 
       await fromTelegram(page, 'back_button_pressed')
       await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
-      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: true }, { is_visible: false }])
+      expect(await waitForSent(page, 'web_app_setup_back_button', 2)).toEqual({ is_visible: false })
     })
 
     it('does not hold the app back for longer than sdkTimeout, and is connected when it comes', async () => {
@@ -111,15 +111,68 @@ describe('the SDK of a messenger', async () => {
     expect(await telegramVersion(page)).toBe('9.1')
   })
 
-  it('gives the back button to a modal and takes it back', async () => {
-    const page = await openInTelegram()
-    await page.click('[data-test="open-modal"]')
-    await page.waitForSelector('[data-test="modal"]')
+  describe('and its back button', () => {
+    it('goes to a modal while it is open', async () => {
+      const page = await openInTelegram()
+      await page.click('[data-test="open-modal"]')
+      await page.waitForSelector('[data-test="modal"]')
 
-    await fromTelegram(page, 'back_button_pressed')
-    await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
+      await fromTelegram(page, 'back_button_pressed')
+      await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
+      await waitForSent(page, 'web_app_setup_back_button', 3)
 
-    expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: true }, { is_visible: false }])
+      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: false }, { is_visible: true }, { is_visible: false }])
+    })
+
+    it('goes to a modal that was there before its page', async () => {
+      const page = await openInTelegram({ path: '/events/5?modal=1' })
+      await page.click('[data-test="to-next"]')
+      await waitForText(page, 'event', '6')
+      await page.goBack()
+      await page.waitForSelector('[data-test="modal"]')
+
+      await fromTelegram(page, 'back_button_pressed')
+      await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
+      expect(await text(page, 'event')).toBe('5')
+    })
+
+    it('does not blink between pages', async () => {
+      const page = await openInTelegram({ path: '/events/5' })
+      await page.click('[data-test="to-next"]')
+      await waitForText(page, 'event', '6')
+      await fromTelegram(page, 'back_button_pressed')
+      await waitForText(page, 'event', '5')
+      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: false }, { is_visible: true }])
+
+      await page.click('[data-test="to-home"]')
+      expect(await waitForSent(page, 'web_app_setup_back_button', 3)).toEqual({ is_visible: false })
+    })
+
+    it('does not stay from a page that was there before a load of another one', async () => {
+      const page = await openInTelegram({ path: '/events/5' })
+      await waitForSent(page, 'web_app_setup_back_button', 2)
+
+      await page.goto(url('/'), { waitUntil: 'networkidle' })
+      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: false }])
+    })
+
+    it('is one press for one layer, also with a handler of the app itself', async () => {
+      const page = await openInMax()
+      expect(await page.evaluate(() => {
+        const { sdk } = window.__miniApp
+        const pressed: string[] = []
+        sdk.pushBackButton(() => pressed.push('page'))
+        const release = sdk.pushBackButton(() => {
+          pressed.push('modal')
+          release()
+        })
+        // With another handler around, the script also calls those that are added during the press.
+        sdk.raw!.BackButton!.onClick!(() => pressed.push('own'))
+        const { WebApp } = window as unknown as { WebApp: { sendEvent(event: string, data: string): void } }
+        WebApp.sendEvent('WebAppBackButtonPressed', '{}')
+        return pressed
+      })).toEqual(['modal', 'own'])
+    })
   })
 
   describe('in Telegram', () => {

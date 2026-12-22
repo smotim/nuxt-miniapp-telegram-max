@@ -1,5 +1,5 @@
 import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPendingSdk } from '../../src/runtime/client/adapters/pending'
 import { createTelegramSdk } from '../../src/runtime/client/adapters/telegram'
 import { createWebSdk } from '../../src/runtime/client/adapters/web'
@@ -8,7 +8,7 @@ import { useMiniAppBackButton } from '../../src/runtime/composables/useMiniAppBa
 import { useMiniAppClosingConfirmation } from '../../src/runtime/composables/useMiniAppClosingConfirmation'
 
 function fakeTelegram() {
-  const button = { visible: false, handler: null as (() => void) | null }
+  const button = { visible: false, press: () => {} }
   const calls: string[] = []
   const sdk = createTelegramSdk({
     initData: '',
@@ -25,26 +25,27 @@ function fakeTelegram() {
         button.visible = false
       },
       onClick: (callback) => {
-        button.handler = callback
-      },
-      offClick: () => {
-        button.handler = null
+        button.press = callback
       },
     },
   }, null)
   return { sdk, button, calls }
 }
 
-function mount(setup: () => void) {
+function mount(setup: () => void, render = () => h('div')) {
   const app = createApp(defineComponent({ setup: () => {
     setup()
-    return () => h('div')
+    return render
   } }))
   app.mount(document.createElement('div'))
   return app
 }
 
-afterEach(() => setSdk(createWebSdk()))
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => {
+  setSdk(createWebSdk())
+  vi.useRealTimers()
+})
 
 describe('useMiniAppBackButton', () => {
   it('holds the button while mounted and enabled', async () => {
@@ -58,11 +59,12 @@ describe('useMiniAppBackButton', () => {
 
     enabled.value = true
     await nextTick()
-    button.handler?.()
+    button.press()
     expect(button.visible).toBe(true)
     expect(pressed).toBe(1)
 
     app.unmount()
+    vi.runAllTimers()
     expect(button.visible).toBe(false)
   })
 
@@ -82,11 +84,35 @@ describe('useMiniAppBackButton', () => {
 
     showPage.value = false
     await nextTick()
+    vi.runAllTimers()
     expect(button.visible).toBe(false)
 
     showPage.value = true
     await nextTick()
     expect(button.visible).toBe(true)
+    app.unmount()
+  })
+
+  it('puts a modal over the page around it, whichever of them asks first', async () => {
+    const { sdk, button } = fakeTelegram()
+    setSdk(sdk)
+    const pressed: string[] = []
+    const Modal = defineComponent({ setup: () => {
+      useMiniAppBackButton(() => pressed.push('modal'))
+      return () => h('div')
+    } })
+    const canGoBack = ref(true)
+    // The modal is there from the start, so it mounts before the page.
+    const app = mount(() => useMiniAppBackButton(() => pressed.push('page'), { enabled: canGoBack }), () => h('section', h(Modal)))
+    button.press()
+
+    canGoBack.value = false
+    await nextTick()
+    canGoBack.value = true
+    await nextTick()
+    button.press()
+
+    expect(pressed).toEqual(['modal', 'modal'])
     app.unmount()
   })
 })
@@ -127,6 +153,7 @@ describe('an SDK that comes late', () => {
     expect(button.visible).toBe(true)
 
     page.unmount()
+    vi.runAllTimers()
     expect(calls.at(-1)).toBe('close at once')
     expect(button.visible).toBe(false)
   })
