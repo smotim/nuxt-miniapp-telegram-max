@@ -8,8 +8,13 @@ export default defineNuxtConfig({
       maxBotToken: '2:max-test-token',
     },
   },
+  routeRules: {
+    // A page no server middleware stands before.
+    '/landing': { prerender: true },
+  },
   compatibilityDate: 'latest',
   miniApps: {
+    startRoute: '~~/shared/startRoute',
     sdkTimeout: 2_000,
     colorSchemeAttribute: 'data-color-scheme',
   },

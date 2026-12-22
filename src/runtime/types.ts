@@ -44,6 +44,13 @@ export interface MiniAppInitData {
 }
 
 /**
+ * From the start parameter of a link (`?startapp=event_42`) to the page of the
+ * app (`/events/42`), or nothing to open it as usual. The default export of the
+ * file in the `startRoute` option.
+ */
+export type StartRoute = (startParam: string) => string | null | undefined
+
+/**
  * What became of a request the messenger answers with a window of its own.
  * `cancelled` is the user's decision. After `unsupported` (the client is too
  * old) and `failed` (it could not do it, or never answered) offer another way.

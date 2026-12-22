@@ -40,7 +40,8 @@
   },
   "dependencies": {
     "@nuxt/kit": "^4.0.0",
-    "defu": "^6.0.0"
+    "defu": "^6.0.0",
+    "ufo": "^1.6.0"
   },
   "devDependencies": {
     "@nuxt/devtools": "^4.3.0",

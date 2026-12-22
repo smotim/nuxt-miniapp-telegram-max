@@ -18,8 +18,10 @@ import {
 import type { Launch } from './client/launch'
 import { connectSdk } from './client/sdk'
 import type { RawSdk } from './client/sdk'
+import { openStartPage } from './client/startPage'
 import { client, colorScheme, currentSdk, initDataHeaderNames, launch, sdkMissing, setLaunch, setSdk, startParam } from './client/state'
 import { localSet } from './client/storage'
+import { takeStartParam } from './shared/startPage'
 
 /*
  * Runs before Nuxt's router (`order` in module.ts), and everything the app
@@ -35,9 +37,11 @@ import { localSet } from './client/storage'
 const plugin: Plugin = defineNuxtPlugin({
   name: 'nuxt-miniapp-telegram-max',
   async setup(nuxtApp) {
-    const options = useRuntimeConfig().public.miniApps
+    const { app: { baseURL }, public: { miniApps: options } } = useRuntimeConfig()
     Object.assign(initDataHeaderNames, options.initDataHeaders)
     const launched = findLaunch()
+    const query = new URLSearchParams(window.location.search)
+    const paramInAddress = takeStartParam(query) ?? (launched?.reloaded === false ? launchParam(launched, 'startParam') : null)
 
     if (launched) {
       document.documentElement.classList.add(CLASS_PREFIX + launched.client)
@@ -51,7 +55,7 @@ const plugin: Plugin = defineNuxtPlugin({
       await Promise.race([connected, new Promise(resolve => setTimeout(resolve, options.sdkTimeout))])
 
       // After a reload it would take the user back to the page of the link.
-      if (!launched.reloaded) startParam.value = launch.value?.startParam ?? launchParam(launched, 'startParam')
+      if (!launched.reloaded) startParam.value = launch.value?.startParam ?? paramInAddress
       rememberLaunch(nuxtApp, launched)
     }
     else {
@@ -62,6 +66,8 @@ const plugin: Plugin = defineNuxtPlugin({
       stripLaunchHash()
       restartOnNewLaunch(launched)
     }
+    const param = paramInAddress ?? startParam.value
+    if (param) openStartPage(nuxtApp, { param, query, pending: !!paramInAddress }, baseURL)
     syncColorSchemeAttribute(options.colorSchemeAttribute)
   },
 })

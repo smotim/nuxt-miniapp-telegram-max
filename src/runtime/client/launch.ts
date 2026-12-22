@@ -5,7 +5,8 @@ import { sessionGet, sessionSet, STORAGE_PREFIX } from './storage'
 /**
  * How a mini app was opened. The messenger adds launch parameters to the URL
  * hash: Telegram `#tgWebAppData=…`, MAX `#WebAppData=…`, after the app's own
- * fragment where the link has one (`#/events?tgWebAppData=…`).
+ * fragment where the link has one: `#/events?tgWebAppData=…`, and in MAX, by a
+ * report from another app, `#/events#WebAppData=…`.
  */
 export interface Launch {
   client: MessengerClient
@@ -27,15 +28,15 @@ const KEPT_LAUNCH = 'launch-hash'
  */
 const HASH_PARAMS: Record<MessengerClient, { launch: RegExp, first: RegExp, data: string, platform: string, startParam: string }> = {
   telegram: {
-    launch: /(?:^|[?&])tgWebApp(?:Data|Platform)=/,
-    first: /(^|[?&])tgWebApp[A-Z]\w*=/,
+    launch: /(?:^|[?&#])tgWebApp(?:Data|Platform)=/,
+    first: /(^|[?&#])tgWebApp[A-Z]\w*=/,
     data: 'tgWebAppData',
     platform: 'tgWebAppPlatform',
     startParam: 'tgWebAppStartParam',
   },
   max: {
-    launch: /(?:^|[?&])WebAppData=/,
-    first: /(^|[?&])WebApp[A-Z]\w*=/,
+    launch: /(?:^|[?&#])WebAppData=/,
+    first: /(^|[?&#])WebApp[A-Z]\w*=/,
     data: 'WebAppData',
     platform: 'WebAppPlatform',
     startParam: 'WebAppStartParam',
@@ -49,7 +50,8 @@ function splitHash(hash: string): { own: string, client: MessengerClient, params
   for (const client of CLIENTS) {
     const { launch, first } = HASH_PARAMS[client]
     const start = launch.test(hash) ? first.exec(hash) : null
-    if (start) return { client, own: hash.slice(0, start.index), params: hash.slice(start.index + start[1]!.length) }
+    // The values are encoded: a `#` among the parameters only stands between them.
+    if (start) return { client, own: hash.slice(0, start.index), params: hash.slice(start.index + start[1]!.length).replaceAll('#', '&') }
   }
   return null
 }

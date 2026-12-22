@@ -57,6 +57,17 @@ describe('findLaunch', () => {
     expect(findLaunch()).toMatchObject({ client: 'telegram', hash: TELEGRAM, initData: INIT_DATA })
   })
 
+  it('finds them behind a second #, which the script of MAX itself cannot read', () => {
+    open(`/events#${MAX}`)
+    expect(findLaunch()).toMatchObject({ client: 'max', hash: MAX, initData: INIT_DATA })
+
+    open(`/events?WebAppStartParam=event_5#${MAX}`)
+    expect(findLaunch()).toMatchObject({ client: 'max', hash: `WebAppStartParam=event_5&${MAX}`, initData: INIT_DATA })
+    expect(launchParam(findLaunch()!, 'startParam')).toBe('event_5')
+    stripLaunchHash()
+    expect(window.location.hash).toBe('#/events')
+  })
+
   it('takes the launch from a script the app has put on the page itself', () => {
     vi.stubGlobal('Telegram', { WebApp: { initData: INIT_DATA } })
     expect(findLaunch()).toMatchObject({ client: 'telegram', initData: INIT_DATA, reloaded: false })

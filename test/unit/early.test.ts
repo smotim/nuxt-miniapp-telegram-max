@@ -95,6 +95,8 @@ describe('earlyDetect and findLaunch agree', () => {
     `map=1&tgWebAppVersion=9.1&tgWebAppPlatform=ios`,
     `WebAppData=${DATA}&WebAppPlatform=ios`,
     `/events?WebAppData=${DATA}`,
+    `/events#WebAppData=${DATA}`,
+    `/events#tgWebAppData=${DATA}`,
     'section=WebAppData=no',
   ]
   const places = {

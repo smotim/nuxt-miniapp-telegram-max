@@ -41,8 +41,8 @@ export function earlyDetect(options: EarlyDetectOptions): void {
     }
   }
   const launches = {
-    telegram: /(?:^|[?&])tgWebApp(?:Data|Platform)=/,
-    max: /(?:^|[?&])WebAppData=/,
+    telegram: /(?:^|[?&#])tgWebApp(?:Data|Platform)=/,
+    max: /(?:^|[?&#])WebAppData=/,
   }
   const bridges = {
     telegram: 'TelegramWebviewProxy' in window || 'notify' in (window.external || {}),

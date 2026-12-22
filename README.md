@@ -33,8 +33,9 @@ initData на сервере.
   забирает параметры запуска раньше роутера.
 - **Перезагрузка внутри приложения.** Роутер стирает хеш при первой навигации; после
   F5 на внутренней странице мессенджер и initData не теряются.
-- **Start-параметр один раз.** `?startapp=…` срабатывает один раз за запуск —
-  перезагрузка не уводит человека обратно на страницу ссылки.
+- **Ссылка сразу на нужную страницу.** `?startapp=event_42` открывает `/events/42` ещё
+  до отрисовки, и только один раз: дальше человек свободно ходит по приложению, а
+  перезагрузка не возвращает его на страницу ссылки.
 - **Кнопка «Назад» как стек.** Модалка поверх страницы забирает кнопку и
   возвращает при закрытии — без «назад», выкидывающего из приложения.
 - **SDK не пришёл.** Нет сети или недоступен CDN — приложение работает как сайт, а
@@ -151,7 +152,7 @@ middleware, handlers — reads it anywhere.
 | `colorScheme` | `Ref<'light' \| 'dark'>` — Telegram's theme; the system scheme in MAX and on the website. |
 | `initData` | `Ref<string>` — raw init data for your API. |
 | `launch` | `Ref<MiniAppInitData \| null>` — parsed: `user`, `startParam`, `chat`, `authDate`… Not verified: trust what your server checked. |
-| `startParam` | `Ref<string \| null>` — the start parameter to act on. Set once per launch, so a reload doesn't send the user back to the link's page. |
+| `startParam` | `Ref<string \| null>` — the start parameter to act on. Set once per launch: null after a reload. To open a page by it, see [below](#start-parameter). |
 | `sdkMissing` | `Ref<boolean>` — opened in a messenger whose SDK did not load (no network). The app runs as the website. |
 | `sdk` | The client's SDK: `openLink`, `openInternalLink`, `close`, `showPopup`, `showConfirm`, `downloadFile`, `setClosingConfirmation`, `setVerticalSwipes`… Narrow by `sdk.client` for `sdk.raw` and client-only methods. |
 | `initDataHeaders()` | `{ 'X-Telegram-Init-Data': … }` or `{ 'X-Max-Init-Data': … }` for `$fetch`. |
@@ -179,18 +180,35 @@ useMiniAppHaptics().impact('light')
 
 ### Start parameter
 
+`https://t.me/<bot>?startapp=event_42` and `https://max.ru/<bot>?startapp=event_42`
+open the app with a parameter. Tell the module which page it stands for:
+
 ```ts
-// middleware/start-param.global.ts
-export default defineNuxtRouteMiddleware((to) => {
-  const param = useMiniApp().startParam.value
-  if (to.path === '/' && param?.startsWith('event_')) {
-    return navigateTo(`/events/${param.slice(6)}`)
-  }
-})
+// shared/startRoute.ts
+export default function startRoute(param: string) {
+  const [type, id] = param.split('_')
+  if (type === 'event') return `/events/${id}`
+}
 ```
 
-Set `autoReady: false` and call `useMiniApp().ready()` after such a redirect,
-so the messenger reveals the app on the target page, not on the home page.
+```ts
+// nuxt.config.ts
+miniApps: { startRoute: '~~/shared/startRoute' }
+```
+
+The app starts on that page, once per launch: the user is free to go home, and a
+reload does not take them back. With SSR the server redirects before it renders
+anything, without a server the router starts at the right address, and a
+prerendered or cached page moves on as soon as it is hydrated.
+
+- The function runs on the server as well and gets nothing but the parameter. If
+  only your API knows the page behind a short code, return a page that asks it:
+  `/go/${param}`.
+- Return a path without `app.baseURL`; it may have a query and an anchor. Other
+  sites are ignored: anyone can make a link with any parameter.
+- Return nothing for what is not a page. A referral code, say, is in
+  `useMiniApp().startParam`, and on your server in the checked init data
+  (`data.startParam`).
 
 ### Server
 
@@ -208,6 +226,7 @@ export default defineNuxtConfig({
   miniApps: {
     telegram: { sdkUrl: 'https://telegram.org/js/telegram-web-app.js' },
     max: { sdkUrl: 'https://st.max.ru/js/max-web-app.js' },
+    startRoute: '',
     sdkTimeout: 5000,
     earlyDetect: true,
     autoReady: true,
@@ -223,6 +242,7 @@ export default defineNuxtConfig({
 | Option | |
 | --- | --- |
 | `telegram.sdkUrl` | Serve your own copy where telegram.org is slow to reach (mini apps do not go through the proxy set in Telegram). |
+| `startRoute` | File with the function from the [start parameter](#start-parameter) to a page. |
 | `sdkTimeout` | Inside a messenger the app waits for its SDK before hydrating — up to this long when the network is bad. The website never waits. |
 | `earlyDetect` | The inline `<head>` script behind the `mini-app-*` classes. Turn off under a CSP without inline scripts; the plugin still detects the client. |
 | `autoReady` | Call the messenger's `ready()` once the app is hydrated. |

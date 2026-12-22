@@ -123,9 +123,10 @@ export function telegramVersion(page: NuxtPage): Promise<string> {
 
 export interface LaunchOptions {
   path?: string
-  /** The fragment of the app's own link: Telegram puts its parameters after it. */
+  /** The fragment of the app's own link: a messenger puts its parameters after it. */
   fragment?: string
   user?: string
+  /** Comes in init data and in the query of the address, in both messengers. */
   startParam?: string
   /** Of Telegram's API in the client. */
   version?: string
@@ -138,14 +139,18 @@ export function telegramLaunch({ path = '/', fragment, user = 'Ann', startParam,
   const extra: Record<string, string> = startParam ? { start_param: startParam } : {}
   const initData = signInitData(userFields({ id: 1, first_name: user }, extra), TELEGRAM_TOKEN)
   const params = `tgWebAppData=${encodeURIComponent(initData)}&tgWebAppVersion=${version}&tgWebAppPlatform=ios&tgWebAppThemeParams=${encodeURIComponent(TELEGRAM_THEME)}`
-  return url(`${path}#${fragment ? `${fragment}?` : ''}${params}`)
+  return url(`${withQuery(path, 'tgWebAppStartParam', startParam)}#${fragment ? `${fragment}?` : ''}${params}`)
 }
 
 /** The address MAX opens a mini app at. */
 export function maxLaunch({ path = '/', user = 'Max', startParam }: LaunchOptions = {}): string {
   const extra: Record<string, string> = startParam ? { start_param: startParam } : {}
   const initData = signInitData(userFields({ id: 2, first_name: user }, extra), MAX_TOKEN)
-  return url(`${path}#WebAppData=${encodeURIComponent(initData)}&WebAppPlatform=android&WebAppVersion=26.2.0`)
+  return url(`${withQuery(path, 'WebAppStartParam', startParam)}#WebAppData=${encodeURIComponent(initData)}&WebAppPlatform=android&WebAppVersion=26.2.0`)
+}
+
+function withQuery(path: string, name: string, value?: string): string {
+  return value ? `${path}${path.includes('?') ? '&' : '?'}${name}=${value}` : path
 }
 
 /** Data the page sent with this event, in order. */

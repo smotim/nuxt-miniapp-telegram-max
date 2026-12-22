@@ -194,6 +194,9 @@ importers:
       defu:
         specifier: ^6.0.0
         version: 6.1.7
+      ufo:
+        specifier: ^1.6.0
+        version: 1.6.4
     devDependencies:
       '@nuxt/devtools':
         specifier: ^4.3.0
