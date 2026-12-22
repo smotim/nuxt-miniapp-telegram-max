@@ -5,8 +5,9 @@ import { sessionGet, sessionSet, STORAGE_PREFIX } from './storage'
 /**
  * How a mini app was opened. The messenger adds launch parameters to the URL
  * hash: Telegram `#tgWebAppData=…`, MAX `#WebAppData=…`, after the app's own
- * fragment where the link has one: `#/events?tgWebAppData=…`, and in MAX, by a
- * report from another app, `#/events#WebAppData=…`.
+ * fragment where the link has one: `#/events?tgWebAppData=…`, and in MAX, if
+ * another app is right about it (`maxLaunch.ts` of github.com/XANXED/MaxTown),
+ * `#/events#WebAppData=…`.
  */
 export interface Launch {
   client: MessengerClient

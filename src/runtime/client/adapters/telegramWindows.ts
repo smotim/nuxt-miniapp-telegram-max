@@ -1,6 +1,9 @@
 import type { SdkWindow } from '../launch'
 
-/** Telegram for Android ignores every third popup that opens within 150 ms of the one before it. */
+/**
+ * Telegram for Android counts the popups asked for within 150 ms after another
+ * one closed. The third it ignores, and any other in the 3 seconds after it.
+ */
 const PAUSE_MS = 200
 
 /** How long a window may be on its way: Telegram asks its server about the file or the message first. */

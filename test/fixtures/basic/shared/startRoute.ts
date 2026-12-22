@@ -1,4 +1,4 @@
-/** `event_5`, or `to_` with any path in base64url: what a start parameter most often is. */
+/** `event_5`, or `to_` with any path in base64url. */
 export default function startRoute(param: string) {
   const [, type, value] = /^([a-z]+)_(.+)$/.exec(param) ?? []
   if (type === 'event') return `/events/${value}`

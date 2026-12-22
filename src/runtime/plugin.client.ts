@@ -27,12 +27,13 @@ import { takeStartParam } from './shared/startPage'
  * Runs before Nuxt's router (`order` in module.ts), and everything the app
  * needs is ready when it returns. So the launch parameters are out of the
  * address before the router reads it — init data never gets into the route —
- * and the app's plugins and route middleware read `useMiniApp()` as final. That
- * is also why the outcome is state (`startParam`, `sdkMissing`) and not runtime
- * hooks: the app would register its handlers after the hooks were called.
+ * and the app's plugins and route middleware already find the client, the init
+ * data and the start parameter in `useMiniApp()`. That is also why the outcome
+ * is state (`startParam`, `sdkMissing`) and not runtime hooks: the app would
+ * register its handlers after the hooks were called.
  *
- * Only the SDK may come later, when the network is that bad. Until then the app
- * runs as the website; init data and the start parameter do not need the SDK.
+ * Only the SDK may come later, when the network is that bad. Until then its
+ * methods do what they do on the website.
  */
 const plugin: Plugin = defineNuxtPlugin({
   name: 'nuxt-miniapp-telegram-max',

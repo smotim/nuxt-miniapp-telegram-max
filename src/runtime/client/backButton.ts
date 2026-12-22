@@ -64,7 +64,7 @@ export function createBackButtonStack() {
       clearTimeout(hiding)
       button = next
       callSdkSafely(() => button?.onClick?.(press))
-      // Hidden, too: the messenger still shows it if the page before this one did.
+      // Hidden, too: Telegram for Android still shows it if the page before this one did.
       visible = undefined
       setVisible(layers.length > 0)
     },

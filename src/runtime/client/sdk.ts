@@ -63,9 +63,9 @@ function addressOfAttempt(src: string, failures: number): string {
 }
 
 /**
- * The script reads the launch from the address as it runs, and by then the app
- * may be up and on another page. So the file is fetched ahead, and the address
- * changes only for the moment the script runs.
+ * The script looks for the launch in the address as it runs, and by then the
+ * app may be up and on another page. So the file is fetched ahead, and the
+ * address changes only for the moment the script runs.
  */
 async function runScript(launch: Launch, src: string): Promise<boolean> {
   const file = Object.assign(document.createElement('link'), { rel: 'preload', as: 'script', href: src })

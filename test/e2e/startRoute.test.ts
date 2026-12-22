@@ -115,7 +115,7 @@ describe('startRoute in an app with a server', async () => {
   })
 })
 
-/** Mini apps are mostly these: files on a host that knows nothing of the app, often in a folder. */
+/** Files on a host that knows nothing of the app, here in a folder. */
 describe('startRoute in an app without a server', async () => {
   await setup({
     rootDir,

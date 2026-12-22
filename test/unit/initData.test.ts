@@ -54,7 +54,7 @@ describe('parseInitData', () => {
 })
 
 describe('isCompleteInitData', () => {
-  it('rejects what Telegram leaves of initData on Android and desktop', () => {
+  it('rejects what a router leaves of init data', () => {
     expect(isCompleteInitData('query_id')).toBe(false)
     expect(isCompleteInitData('query_id=AAH')).toBe(false)
     expect(isCompleteInitData(PHP_SIGNED)).toBe(true)

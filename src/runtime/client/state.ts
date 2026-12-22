@@ -6,8 +6,8 @@ import { backButton } from './backButton'
 
 /*
  * Module variables, not useState, for two reasons:
- * - the SDK is called from handlers after an `await`, where useState throws
- *   «nuxt instance unavailable»;
+ * - the SDK is called from handlers after an `await`, where useState has no
+ *   Nuxt instance and throws;
  * - inside useState Vue made the raw SDK reactive and every deep traversal
  *   threw on its read-only properties («'get' on proxy: property 'BackButton'…»).
  * Only the client plugin writes here. On the server they keep their initial

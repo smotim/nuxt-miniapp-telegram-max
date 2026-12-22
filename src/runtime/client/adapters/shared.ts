@@ -40,8 +40,8 @@ export function isLinkOf(link: URL, hosts: readonly string[]): boolean {
 
 /**
  * Opens a link from a mini app. The messenger takes web links only; mail and
- * phone ones reach the system through a new window — in a webview the page
- * cannot go to them itself.
+ * phone ones reach the system through a new window: Telegram for Android does
+ * not let the page itself go to `mailto:`.
  */
 export function openFromMiniApp(url: string, openWebLink: (link: URL) => unknown): void {
   const link = parseLink(url)

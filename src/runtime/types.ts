@@ -52,8 +52,10 @@ export type StartRoute = (startParam: string) => string | null | undefined
 
 /**
  * What became of a request the messenger answers with a window of its own.
- * `cancelled` is the user's decision. After `unsupported` (the client is too
- * old) and `failed` (it could not do it, or never answered) offer another way.
+ * `cancelled` is the user's decision, and for a download also Telegram's own
+ * refusal of the file: its app does not tell one from the other. After
+ * `unsupported` (the client is too old) and `failed` (it could not do it, or
+ * never answered) offer another way.
  */
 export type ShareStatus = 'shared' | 'cancelled' | 'failed' | 'unsupported'
 export type DownloadStatus = 'downloading' | 'cancelled' | 'failed' | 'unsupported'
@@ -109,13 +111,13 @@ interface MiniAppSdkBase {
   close(): void
   /** Full height (Telegram). */
   expand(): void
-  /** Swipe down to close the app. Off when the page has its own vertical gestures. */
+  /** Swipe down to close the app. Turn it off when the page has its own vertical gestures. */
   setVerticalSwipes(enabled: boolean): void
   setClosingConfirmation(enabled: boolean): void
 
   /**
-   * In the external browser from a mini app, in a new tab on the website.
-   * `mailto:` and `tel:` go to the system; anything else but web links is ignored.
+   * A web link: by the messenger's own `openLink` from a mini app, in a new tab
+   * on the website. `mailto:` and `tel:` go to the system. Any other is ignored.
    */
   openLink(url: string): void
   /** A link of the messenger itself (t.me, max.ru) opens inside it; any other — like `openLink`. */
@@ -207,9 +209,9 @@ interface MainButtonLike {
 }
 
 /**
- * `window.Telegram.WebApp` from telegram-web-app.js: what this module uses and
- * the window chrome apps commonly set through `sdk.raw`. For the whole API:
- * `sdk.raw as unknown as WebApp`, with `WebApp` of `@types/telegram-web-app`.
+ * `window.Telegram.WebApp` from telegram-web-app.js: what this module uses,
+ * plus the colors and the main button. For the whole API: `sdk.raw as unknown
+ * as WebApp`, with `WebApp` of `@types/telegram-web-app`.
  */
 export interface TelegramWebApp {
   initData: string
@@ -218,7 +220,7 @@ export interface TelegramWebApp {
   version?: string
   colorScheme?: ColorScheme
   themeParams?: ThemeParams
-  /** Every method exists in every client; in one too old for it the method throws. */
+  /** Every method exists in every client; in one too old for it the method throws or does nothing. */
   isVersionAtLeast?(version: string): boolean
   ready?(): void
   close?(): void
@@ -248,10 +250,11 @@ export interface TelegramWebApp {
 }
 
 /**
- * `window.WebApp` from MAX's max-web-app.js. Its methods answer with promises
- * that reject with `{ error: { code } }` where the client lacks them. It has no
- * theme: no `colorScheme`, no `themeParams`, no theme event. For the whole API:
- * `sdk.raw as unknown as WebApp`, with `WebApp` of `@maxhub/max-web-app-types`.
+ * `window.WebApp` from MAX's max-web-app.js. Most of its methods answer with
+ * promises that reject with `{ error: { code } }` where the client lacks them.
+ * It has no theme: no `colorScheme`, no `themeParams`, no theme event. For the
+ * whole API: `sdk.raw as unknown as WebApp`, with `WebApp` of
+ * `@maxhub/max-web-app-types`.
  */
 export interface MaxWebApp {
   initData: string | null
