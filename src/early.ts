@@ -63,7 +63,7 @@ export function earlyDetect(options: EarlyDetectOptions): void {
   if (options.attribute) {
     const last = client === 'telegram' && read('localStorage', 'color-scheme')
     const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    root.setAttribute(options.attribute, last === 'light' || last === 'dark' ? last : system)
+    root.setAttribute(options.attribute, last || system)
   }
   if (client === 'web') return
 

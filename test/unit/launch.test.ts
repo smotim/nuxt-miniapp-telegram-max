@@ -3,7 +3,6 @@ import {
   findLaunch,
   keepLaunch,
   keepLaunchInHistory,
-  launchParam,
   restartOnNewLaunch,
   stripLaunchHash,
   withLaunchHash,
@@ -50,6 +49,11 @@ describe('findLaunch', () => {
     expect(findLaunch()).toBeNull()
   })
 
+  it('is a launch without data when that was cut short and the tab knows no other', () => {
+    open(decodeURIComponent(TELEGRAM))
+    expect(findLaunch()).toMatchObject({ client: 'telegram', initData: '', reloaded: false })
+  })
+
   it('finds the parameters after the fragment of the app', () => {
     open(`/events?${TELEGRAM}`)
     expect(findLaunch()).toMatchObject({ client: 'telegram', hash: TELEGRAM, initData: INIT_DATA })
@@ -63,7 +67,6 @@ describe('findLaunch', () => {
 
     open(`/events?WebAppStartParam=event_5#${MAX}`)
     expect(findLaunch()).toMatchObject({ client: 'max', hash: `WebAppStartParam=event_5&${MAX}`, initData: INIT_DATA })
-    expect(launchParam(findLaunch()!, 'startParam')).toBe('event_5')
     stripLaunchHash()
     expect(window.location.hash).toBe('#/events')
   })
@@ -197,12 +200,16 @@ describe('the launch hash in the address', () => {
     expect(window.location.pathname + window.location.hash).toBe('/events/5#top')
   })
 
-  it('keeps the parameters of the launch readable', () => {
-    open(`${TELEGRAM}&tgWebAppStartParam=lecture_42`)
+  it('may stay as it is: WebKit refuses to change it more than 100 times in 10 seconds', async () => {
+    open(TELEGRAM)
     const launch = findLaunch()!
-    stripLaunchHash()
-    expect(launchParam(launch, 'platform')).toBe('ios')
-    expect(launchParam(launch, 'startParam')).toBe('lecture_42')
+    vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+      throw new DOMException('Attempt to use history.replaceState() more than 100 times per 10 seconds', 'SecurityError')
+    })
+
+    expect(stripLaunchHash).not.toThrow()
+    expect(() => keepLaunchInHistory(launch)).not.toThrow()
+    expect(await withLaunchHash({ ...launch, hash: MAX }, async () => 'done')).toBe('done')
   })
 })
 
@@ -222,6 +229,11 @@ describe('restartOnNewLaunch', () => {
     expect(reload).not.toHaveBeenCalled()
 
     arrive(TELEGRAM.replace('abc123', 'def456'))
+    expect(reload).toHaveBeenCalledOnce()
+
+    // Without a messenger around the page it is a link, not a launch.
+    vi.unstubAllGlobals()
+    arrive(TELEGRAM.replace('abc123', 'ghi789'))
     expect(reload).toHaveBeenCalledOnce()
   })
 })

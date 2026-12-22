@@ -137,13 +137,22 @@ describe('earlyDetect and findLaunch agree', () => {
     'a frame': { parent: {} },
   }
 
+  const key = `${STORAGE_PREFIX}launch-hash`
+  /** Where a page finds its launch: in the address, or after a reload in what it has kept. */
+  const sources: Array<(hash: string) => void> = [
+    hash => window.history.replaceState(null, '', `/${hash && `#${hash}`}`),
+    hash => sessionStorage.setItem(key, hash),
+    hash => window.history.replaceState({ [key]: hash }, '', '/'),
+  ]
+
   for (const [place, globals] of Object.entries(places)) {
     it.each(hashes)(`in ${place}: #%s`, (hash) => {
       for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
-      for (const [address, stored] of [[hash, ''], ['', hash]] as const) {
+      for (const putLaunch of sources) {
         root.className = ''
-        window.history.replaceState(null, '', `/${address && `#${address}`}`)
-        sessionStorage.setItem(`${STORAGE_PREFIX}launch-hash`, stored)
+        sessionStorage.clear()
+        window.history.replaceState(null, '', '/')
+        putLaunch(hash)
         runAsInlineScript()
 
         const launch = findLaunch()

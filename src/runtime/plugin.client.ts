@@ -1,7 +1,7 @@
 import { watch } from 'vue'
 import type { NuxtApp, Plugin } from '#app'
 import { defineNuxtPlugin, useRuntimeConfig } from '#imports'
-import type { MaxWebApp, MiniAppSdk, TelegramWebApp } from './types'
+import type { MaxWebApp, TelegramWebApp } from './types'
 import { createMaxSdk } from './client/adapters/max'
 import { createPendingSdk } from './client/adapters/pending'
 import { createTelegramSdk } from './client/adapters/telegram'
@@ -11,13 +11,11 @@ import {
   findLaunch,
   keepLaunch,
   keepLaunchInHistory,
-  launchParam,
   restartOnNewLaunch,
   stripLaunchHash,
 } from './client/launch'
 import type { Launch } from './client/launch'
 import { connectSdk } from './client/sdk'
-import type { RawSdk } from './client/sdk'
 import { openStartPage } from './client/startPage'
 import { client, colorScheme, currentSdk, initDataHeaderNames, launch, sdkMissing, setLaunch, setSdk, startParam } from './client/state'
 import { localSet } from './client/storage'
@@ -42,7 +40,8 @@ const plugin: Plugin = defineNuxtPlugin({
     Object.assign(initDataHeaderNames, options.initDataHeaders)
     const launched = findLaunch()
     const query = new URLSearchParams(window.location.search)
-    const paramInAddress = takeStartParam(query) ?? (launched?.reloaded === false ? launchParam(launched, 'startParam') : null)
+    // MAX is said to put it into the hash of an app that has its route there.
+    const paramInAddress = takeStartParam(query) ?? (launched?.reloaded === false ? takeStartParam(new URLSearchParams(launched.hash)) : null)
 
     if (launched) {
       document.documentElement.classList.add(CLASS_PREFIX + launched.client)
@@ -82,18 +81,11 @@ function connect(launched: Launch, src: string): Promise<void> {
   sdkMissing.value = true
 
   return connectSdk(launched, src, (raw) => {
-    const sdk = createSdk(launched, raw)
+    const sdk = launched.client === 'telegram' ? createTelegramSdk(raw as TelegramWebApp) : createMaxSdk(raw as MaxWebApp)
     setSdk(sdk)
     sdkMissing.value = false
     pending.handOver(sdk)
   })
-}
-
-function createSdk(launched: Launch, raw: RawSdk): MiniAppSdk {
-  const platform = launchParam(launched, 'platform')
-  return launched.client === 'telegram'
-    ? createTelegramSdk(raw as TelegramWebApp, platform)
-    : createMaxSdk(raw as MaxWebApp, platform)
 }
 
 /** For reloads of the tab, and only now: until the start parameter is out, a reload is still the same start. */

@@ -27,20 +27,16 @@ const KEPT_LAUNCH = 'launch-hash'
  * launches come without data. MAX's are generic, so it takes the data itself:
  * a stray `#WebAppPlatform=` on a website link is not a launch.
  */
-const HASH_PARAMS: Record<MessengerClient, { launch: RegExp, first: RegExp, data: string, platform: string, startParam: string }> = {
+const HASH_PARAMS: Record<MessengerClient, { launch: RegExp, first: RegExp, data: string }> = {
   telegram: {
     launch: /(?:^|[?&#])tgWebApp(?:Data|Platform)=/,
     first: /(^|[?&#])tgWebApp[A-Z]\w*=/,
     data: 'tgWebAppData',
-    platform: 'tgWebAppPlatform',
-    startParam: 'tgWebAppStartParam',
   },
   max: {
     launch: /(?:^|[?&#])WebAppData=/,
     first: /(^|[?&#])WebApp[A-Z]\w*=/,
     data: 'WebAppData',
-    platform: 'WebAppPlatform',
-    startParam: 'WebAppStartParam',
   },
 }
 
@@ -79,7 +75,7 @@ export function findLaunch(): Launch & { reloaded: boolean } | null {
   const kept = readLaunch(window.history.state?.[STORAGE_PREFIX + KEPT_LAUNCH] ?? sessionGet(KEPT_LAUNCH) ?? '')
   // Data cut short means the address was rewritten: a router decodes the hash
   // when it puts it back, and `tgWebAppData=query_id=…&user=…` falls apart.
-  const launch = current?.cutShort && kept?.client === current.client ? kept : current ?? kept ?? launchOfSdk()
+  const launch = current?.cutShort && kept ? kept : current ?? kept ?? launchOfSdk()
   if (!launch || !hasMessenger(launch.client)) return null
 
   // Init data is signed anew on every launch, so the same parameters are the same launch.
@@ -138,10 +134,6 @@ export function keepLaunch(launch: Launch): boolean {
  */
 export function keepLaunchInHistory(launch: Launch): void {
   replaceEntry({ ...window.history.state, [STORAGE_PREFIX + KEPT_LAUNCH]: launch.hash })
-}
-
-export function launchParam(launch: Launch, param: 'platform' | 'startParam'): string | null {
-  return new URLSearchParams(launch.hash).get(HASH_PARAMS[launch.client][param]) || null
 }
 
 /** Takes the launch parameters out of the address and leaves the app's own fragment. */

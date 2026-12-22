@@ -40,11 +40,11 @@ function telegram({ version = '9.1', ...overrides }: Partial<TelegramWebApp> = {
     shareMessage: since('8.0'),
     ...overrides,
   }
-  return { raw, sdk: createTelegramSdk(raw, null) }
+  return { raw, sdk: createTelegramSdk(raw) }
 }
 
 function max(overrides: Partial<MaxWebApp> = {}) {
-  return createMaxSdk({ initData: '', platform: 'ios', ...overrides }, null)
+  return createMaxSdk({ initData: '', platform: 'ios', ...overrides })
 }
 
 describe('an old Telegram client', () => {

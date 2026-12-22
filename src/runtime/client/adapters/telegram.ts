@@ -19,7 +19,7 @@ const SHARE_REFUSALS: Partial<Record<string, ShareStatus>> = {
   UNSUPPORTED: 'unsupported',
 }
 
-export function createTelegramSdk(tg: TelegramWebApp, platformOfLaunch: string | null): TelegramMiniAppSdk {
+export function createTelegramSdk(tg: TelegramWebApp): TelegramMiniAppSdk {
   const colorScheme = (): ColorScheme => (tg.colorScheme === 'dark' ? 'dark' : 'light')
   const openWindow = createTelegramWindows()
 
@@ -46,7 +46,7 @@ export function createTelegramSdk(tg: TelegramWebApp, platformOfLaunch: string |
   return {
     client: 'telegram',
     raw: tg,
-    platform: platformOfLaunch || tg.platform || 'unknown',
+    platform: tg.platform || 'unknown',
     get colorScheme() {
       return colorScheme()
     },

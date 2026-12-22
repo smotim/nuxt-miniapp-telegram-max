@@ -28,7 +28,7 @@ function fakeTelegram() {
         button.press = callback
       },
     },
-  }, null)
+  })
   return { sdk, button, calls }
 }
 
@@ -101,9 +101,10 @@ describe('useMiniAppBackButton', () => {
       useMiniAppBackButton(() => pressed.push('modal'))
       return () => h('div')
     } })
+    const Card = defineComponent({ render: () => h(Modal) })
     const canGoBack = ref(true)
     // The modal is there from the start, so it mounts before the page.
-    const app = mount(() => useMiniAppBackButton(() => pressed.push('page'), { enabled: canGoBack }), () => h('section', h(Modal)))
+    const app = mount(() => useMiniAppBackButton(() => pressed.push('page'), { enabled: canGoBack }), () => h('section', h(Card)))
     button.press()
 
     canGoBack.value = false

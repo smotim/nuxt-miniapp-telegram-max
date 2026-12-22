@@ -7,8 +7,8 @@ const MAX_LINK_HOSTS = ['max.ru']
 /** The desktop and web clients have no haptics. The web one rejects every call, and the script logs each as an error. */
 const PLATFORMS_WITH_HAPTICS = ['ios', 'android']
 
-export function createMaxSdk(max: MaxWebApp, platformOfLaunch: string | null): MaxMiniAppSdk {
-  const platform = max.platform || platformOfLaunch || 'unknown'
+export function createMaxSdk(max: MaxWebApp): MaxMiniAppSdk {
+  const platform = max.platform || 'unknown'
   const haptics = PLATFORMS_WITH_HAPTICS.includes(platform) ? max.HapticFeedback : undefined
 
   return {
