@@ -164,9 +164,13 @@ function replaceHash(hash: string): void {
   replaceEntry(window.history.state, pathname + search + (hash && `#${hash}`))
 }
 
+/**
+ * By the method of the prototype: trackers such as Sentry and PostHog wrap the
+ * one of `history` itself to follow the address, and here it has init data in it.
+ */
 function replaceEntry(state: unknown, address?: string): void {
   try {
-    window.history.replaceState(state, '', address)
+    History.prototype.replaceState.call(window.history, state, '', address)
   }
   catch {
     // WebKit refuses once a page has done it 100 times in 10 seconds. The entry then stays as it is.

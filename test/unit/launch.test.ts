@@ -203,13 +203,26 @@ describe('the launch hash in the address', () => {
   it('may stay as it is: WebKit refuses to change it more than 100 times in 10 seconds', async () => {
     open(TELEGRAM)
     const launch = findLaunch()!
-    vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+    vi.spyOn(History.prototype, 'replaceState').mockImplementation(() => {
       throw new DOMException('Attempt to use history.replaceState() more than 100 times per 10 seconds', 'SecurityError')
     })
 
     expect(stripLaunchHash).not.toThrow()
     expect(() => keepLaunchInHistory(launch)).not.toThrow()
     expect(await withLaunchHash({ ...launch, hash: MAX }, async () => 'done')).toBe('done')
+  })
+
+  it('changes unseen by a tracker that wraps the methods of history', async () => {
+    open(TELEGRAM)
+    const launch = findLaunch()!
+    const wrapper = vi.spyOn(window.history, 'replaceState')
+
+    stripLaunchHash()
+    expect(window.location.hash).toBe('')
+    expect(await withLaunchHash(launch, async () => window.location.hash)).toBe(`#${TELEGRAM}`)
+    keepLaunchInHistory(launch)
+    expect(window.location.hash).toBe('')
+    expect(wrapper).not.toHaveBeenCalled()
   })
 })
 
