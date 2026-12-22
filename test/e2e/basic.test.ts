@@ -3,15 +3,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { $fetch, fetch, setup, startServer, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import {
+  blockScript,
   createBrowserPage,
   createWebview,
   frameOfMessenger,
   fromTelegram,
+  holdScript,
   maxLaunch,
   requestsForScripts,
   sent,
   telegramLaunch,
+  telegramVersion,
   text,
+  waitForText,
 } from './messenger'
 import { SCRIPTS } from './scripts'
 
@@ -67,6 +71,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
   describe('a launch', () => {
     it('starts in Telegram: user, start parameter, theme, ready', async () => {
       const page = await createWebview('telegram')
+      const requests = requestsForScripts(page)
       await page.goto(telegramLaunch({ startParam: 'lecture_42' }), { waitUntil: 'networkidle' })
 
       expect(await text(page, 'client')).toBe('telegram')
@@ -75,10 +80,12 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await htmlClass(page)).toContain('mini-app-telegram')
       expect(await page.evaluate(() => document.documentElement.getAttribute('data-color-scheme'))).toBe('dark')
       expect(await sent(page, 'web_app_ready')).toHaveLength(1)
+      expect(requests).toEqual([SCRIPTS.telegram])
     })
 
     it('starts in MAX', async () => {
       const page = await createWebview('max')
+      const requests = requestsForScripts(page)
       await page.goto(maxLaunch({ startParam: 'venue_7' }), { waitUntil: 'networkidle' })
 
       expect(await text(page, 'client')).toBe('max')
@@ -86,6 +93,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await text(page, 'start-param')).toBe('venue_7')
       expect(await htmlClass(page)).toContain('mini-app-max')
       expect(await sent(page, 'WebAppReady')).toHaveLength(1)
+      expect(requests).toEqual([SCRIPTS.max])
       expect(await checkServer(page)).toBe('max:Max')
     })
 
@@ -135,7 +143,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
       await page.evaluate((hash) => {
         window.location.hash = hash
       }, next)
-      await page.waitForFunction(() => document.querySelector('[data-test="user"]')?.textContent?.trim() === 'Boris')
+      await waitForText(page, 'user', 'Boris')
 
       expect(await text(page, 'start-param')).toBe('lecture_43')
       expect(new URL(page.url()).hash).toBe('')
@@ -160,6 +168,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
       await page.waitForSelector('[data-test="event"]')
       await page.reload({ waitUntil: 'networkidle' })
       expect(await text(page, 'client')).toBe('telegram')
+      expect(await telegramVersion(page)).toBe('9.1')
 
       await page.click('[data-test="to-home"]')
       await page.waitForSelector('[data-test="user"]')
@@ -212,7 +221,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
 
     it('may not load: the app goes on as the website, with init data and the start parameter', async () => {
       const page = await createWebview('telegram')
-      await page.route(SCRIPTS.telegram, route => route.abort())
+      await blockScript(page, 'telegram')
       await page.goto(telegramLaunch({ startParam: 'lecture_42' }), { waitUntil: 'networkidle' })
 
       expect(await text(page, 'client')).toBe('telegram')
@@ -220,6 +229,65 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await text(page, 'start-param')).toBe('lecture_42')
       expect(new URL(page.url()).hash).toBe('')
       expect(await checkServer(page)).toBe('telegram:Ann')
+    })
+
+    it('comes with the network, and takes over what the app has asked for without it', async () => {
+      const page = await createWebview('telegram')
+      const restoreNetwork = await blockScript(page, 'telegram')
+      await page.goto(telegramLaunch({ path: '/?tab=1' }), { waitUntil: 'networkidle' })
+      await page.click('[data-test="open-modal"]')
+      await page.waitForSelector('[data-test="modal"]')
+
+      restoreNetwork()
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await waitForText(page, 'sdk-missing', 'false')
+
+      // As of the launch, though the address has not had it for long.
+      expect(await telegramVersion(page)).toBe('9.1')
+      expect(await sent(page, 'web_app_ready')).toHaveLength(1)
+      expect(page.url()).toBe(url('/?tab=1'))
+
+      await fromTelegram(page, 'back_button_pressed')
+      await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
+      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: true }, { is_visible: false }])
+    })
+
+    it('does not hold the app back for longer than sdkTimeout, and is connected when it comes', async () => {
+      const page = await createWebview('telegram')
+      const letThrough = await holdScript(page, 'telegram')
+      const requests = requestsForScripts(page)
+      await page.goto(telegramLaunch(), { waitUntil: 'domcontentloaded' })
+      await waitForText(page, 'sdk-missing', 'true')
+
+      letThrough()
+      await waitForText(page, 'sdk-missing', 'false')
+      expect(await telegramVersion(page)).toBe('9.1')
+      expect(await sent(page, 'web_app_ready')).toHaveLength(1)
+      expect(requests).toHaveLength(1)
+    })
+
+    it('knows the launch after a reload, though it did not load before it', async () => {
+      const page = await createWebview('telegram')
+      const restoreNetwork = await blockScript(page, 'telegram')
+      await page.goto(telegramLaunch(), { waitUntil: 'networkidle' })
+      restoreNetwork()
+      await page.reload({ waitUntil: 'networkidle' })
+
+      expect(await text(page, 'sdk-missing')).toBe('false')
+      expect(await telegramVersion(page)).toBe('9.1')
+    })
+
+    it('does not run twice when the app has its own tag for the script', async () => {
+      const page = await createWebview('telegram')
+      const letThrough = await holdScript(page, 'telegram')
+      await page.goto(telegramLaunch({ path: '/own-script' }), { waitUntil: 'domcontentloaded' })
+      // The plugin is at work by now, and waits for that tag.
+      await page.waitForFunction(() => document.documentElement.classList.contains('mini-app-telegram'))
+      letThrough()
+      await waitForText(page, 'sdk-missing', 'false')
+
+      expect(await page.locator('script[src$="telegram-web-app.js"]').count()).toBe(1)
+      expect(await telegramVersion(page)).toBe('9.1')
     })
   })
 })

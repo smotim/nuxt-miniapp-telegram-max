@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Frame } from 'playwright-core'
+import type { Frame, Route } from 'playwright-core'
 import { onTestFinished } from 'vitest'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
@@ -44,9 +44,36 @@ export async function createWebview(client: keyof typeof BRIDGES): Promise<NuxtP
 export async function createBrowserPage(): Promise<NuxtPage> {
   const page = await createPage()
   for (const client of ['telegram', 'max'] as const) {
-    await page.route(SCRIPTS[client], route => route.fulfill({ path: scriptPath(client), contentType: 'application/javascript' }))
+    await routeScript(page, client, route => route.fulfill({ path: scriptPath(client), contentType: 'application/javascript' }))
   }
   return page
+}
+
+/** With any query: a new attempt to load the script has one. */
+function routeScript(page: NuxtPage, client: keyof typeof SCRIPTS, handler: (route: Route) => Promise<void>): Promise<unknown> {
+  return page.route(`${SCRIPTS[client]}*`, handler)
+}
+
+/** Holds the messenger's script on its way until the returned function lets it through. */
+export async function holdScript(page: NuxtPage, client: keyof typeof SCRIPTS): Promise<() => void> {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await routeScript(page, client, async (route) => {
+    await released
+    await route.fallback()
+  })
+  return release
+}
+
+/** Cuts the page off from the messenger's script until the returned function restores the network. */
+export async function blockScript(page: NuxtPage, client: keyof typeof SCRIPTS): Promise<() => void> {
+  let blocked = true
+  await routeScript(page, client, route => (blocked ? route.abort() : route.fallback()))
+  return () => {
+    blocked = false
+  }
 }
 
 /** The web version of a messenger: the mini app in a frame of another site. */
@@ -71,13 +98,24 @@ export async function frameOfMessenger(launch: string): Promise<{ frame: Frame, 
 export function requestsForScripts(page: NuxtPage): string[] {
   const requests: string[] = []
   page.on('request', (request) => {
-    if ((Object.values(SCRIPTS) as string[]).includes(request.url())) requests.push(request.url())
+    if (Object.values(SCRIPTS).some(script => request.url().startsWith(script))) requests.push(request.url())
   })
   return requests
 }
 
 export async function text(page: Pick<NuxtPage, 'locator'>, test: string): Promise<string | undefined> {
   return (await page.locator(`[data-test="${test}"]`).textContent())?.trim()
+}
+
+export async function waitForText(page: NuxtPage, test: string, expected: string): Promise<void> {
+  await page.waitForFunction(([test, expected]) => (
+    document.querySelector(`[data-test="${test}"]`)?.textContent?.trim() === expected
+  ), [test, expected] as const)
+}
+
+/** The version Telegram's script took from the launch; '6.0' when it saw none. */
+export function telegramVersion(page: NuxtPage): Promise<string> {
+  return page.evaluate(() => (window as unknown as { Telegram: { WebApp: { version: string } } }).Telegram.WebApp.version)
 }
 
 export interface LaunchOptions {

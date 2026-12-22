@@ -13,6 +13,8 @@ export interface EarlyDetectOptions {
   classPrefix: string
   /** Attribute for the color scheme on <html>, or empty to leave it alone. */
   attribute: string
+  /** Addresses of the messengers' scripts. */
+  scripts: { telegram: string, max: string }
   /** In development launch parameters are enough, without a messenger around the page. */
   dev: boolean
 }
@@ -20,9 +22,10 @@ export interface EarlyDetectOptions {
 /**
  * Runs as an inline script in <head>, before the page is drawn and before
  * hydration: marks <html> with the messenger, so markup rendered on the server
- * (always as the website) can differ by CSS without a flash, and restores the
- * last color scheme of the mini app. It only looks: the launch itself is taken
- * by the plugin, by the same rules (`runtime/client/launch.ts`).
+ * (always as the website) can differ by CSS without a flash, restores the last
+ * color scheme of the mini app and starts fetching the messenger's script,
+ * which hydration waits for. It only looks: the launch itself is taken by the
+ * plugin, by the same rules (`runtime/client/launch.ts`).
  *
  * Stringified into every page: it must not reference anything outside itself,
  * and comments stay out of its body, or they ship too.
@@ -54,4 +57,5 @@ export function earlyDetect(options: EarlyDetectOptions): void {
   root.classList.add(options.classPrefix + client)
   const scheme = options.attribute && read('localStorage', 'color-scheme')
   if (scheme === 'light' || scheme === 'dark') root.setAttribute(options.attribute, scheme)
+  document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'preload', as: 'script', href: options.scripts[client] }))
 }

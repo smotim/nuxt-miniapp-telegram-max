@@ -1,15 +1,22 @@
 import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createPendingSdk } from '../../src/runtime/client/adapters/pending'
 import { createTelegramSdk } from '../../src/runtime/client/adapters/telegram'
 import { createWebSdk } from '../../src/runtime/client/adapters/web'
-import { setMiniApp } from '../../src/runtime/client/state'
+import { setSdk } from '../../src/runtime/client/state'
 import { useMiniAppBackButton } from '../../src/runtime/composables/useMiniAppBackButton'
 import { useMiniAppClosingConfirmation } from '../../src/runtime/composables/useMiniAppClosingConfirmation'
 
 function fakeTelegram() {
   const button = { visible: false, handler: null as (() => void) | null }
+  const calls: string[] = []
   const sdk = createTelegramSdk({
     initData: '',
+    ready: () => calls.push('ready'),
+    expand: () => calls.push('expand'),
+    enableClosingConfirmation: () => calls.push('confirm closing'),
+    disableClosingConfirmation: () => calls.push('close at once'),
+    disableVerticalSwipes: () => calls.push('no swipes'),
     BackButton: {
       show: () => {
         button.visible = true
@@ -25,7 +32,7 @@ function fakeTelegram() {
       },
     },
   }, null)
-  return { sdk, button }
+  return { sdk, button, calls }
 }
 
 function mount(setup: () => void) {
@@ -37,12 +44,12 @@ function mount(setup: () => void) {
   return app
 }
 
-afterEach(() => setMiniApp(createWebSdk(), 'web', ''))
+afterEach(() => setSdk(createWebSdk()))
 
 describe('useMiniAppBackButton', () => {
   it('holds the button while mounted and enabled', async () => {
     const { sdk, button } = fakeTelegram()
-    setMiniApp(sdk, 'telegram', '')
+    setSdk(sdk)
     const enabled = ref(false)
     let pressed = 0
 
@@ -61,7 +68,7 @@ describe('useMiniAppBackButton', () => {
 
   it('lets go of the button while its page is kept alive but hidden', async () => {
     const { sdk, button } = fakeTelegram()
-    setMiniApp(sdk, 'telegram', '')
+    setSdk(sdk)
     const Page = defineComponent({ setup: () => {
       useMiniAppBackButton(() => {})
       return () => h('div')
@@ -85,20 +92,42 @@ describe('useMiniAppBackButton', () => {
 })
 
 describe('useMiniAppClosingConfirmation', () => {
-  it('stays on while any component still asks for it', async () => {
-    const calls: boolean[] = []
-    setMiniApp(createTelegramSdk({
-      initData: '',
-      enableClosingConfirmation: () => calls.push(true),
-      disableClosingConfirmation: () => calls.push(false),
-    }, null), 'telegram', '')
+  it('stays on while any component still asks for it', () => {
+    const { sdk, calls } = fakeTelegram()
+    setSdk(sdk)
 
     const form = mount(() => useMiniAppClosingConfirmation(true))
     const payment = mount(() => useMiniAppClosingConfirmation(true))
     form.unmount()
-    expect(calls).toEqual([true])
+    expect(calls).toEqual(['confirm closing'])
 
     payment.unmount()
-    expect(calls).toEqual([true, false])
+    expect(calls).toEqual(['confirm closing', 'close at once'])
+  })
+})
+
+describe('an SDK that comes late', () => {
+  it('gets what the page has asked for meanwhile', () => {
+    const pending = createPendingSdk()
+    setSdk(pending.sdk)
+    pending.sdk.expand()
+    pending.sdk.setVerticalSwipes(false)
+    pending.sdk.ready()
+    const page = mount(() => {
+      useMiniAppBackButton(() => {})
+      useMiniAppClosingConfirmation(true)
+    })
+    const closed = mount(() => useMiniAppBackButton(() => {}))
+    closed.unmount()
+
+    const { sdk, button, calls } = fakeTelegram()
+    setSdk(sdk)
+    pending.handOver(sdk)
+    expect(calls).toEqual(['expand', 'no swipes', 'ready', 'confirm closing'])
+    expect(button.visible).toBe(true)
+
+    page.unmount()
+    expect(calls.at(-1)).toBe('close at once')
+    expect(button.visible).toBe(false)
   })
 })

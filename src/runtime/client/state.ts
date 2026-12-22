@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 import { parseInitData } from '../shared/initData'
 import type { ColorScheme, MessengerClient, MiniAppClient, MiniAppInitData, MiniAppSdk } from '../types'
 import { createWebSdk } from './adapters/web'
+import { backButton } from './backButton'
 
 /*
  * Module variables, not useState, for two reasons:
@@ -12,8 +13,9 @@ import { createWebSdk } from './adapters/web'
  * Only the client plugin writes here. On the server they keep their initial
  * values (the website) and are shared by requests harmlessly: nothing writes.
  */
-let sdk: MiniAppSdk = createWebSdk()
+const sdk = shallowRef<MiniAppSdk>(createWebSdk())
 
+/** Where the app runs. Differs from the client of the SDK while that has not come. */
 export const client = shallowRef<MiniAppClient>('web')
 export const colorScheme = shallowRef<ColorScheme>('light')
 export const initData = shallowRef('')
@@ -34,18 +36,18 @@ export const initDataHeaderNames: Record<MessengerClient, string> = {
 let stopColorScheme: () => void = () => {}
 
 export function currentSdk(): MiniAppSdk {
-  return sdk
+  return sdk.value
 }
 
-/**
- * `clientValue` is where the app runs; it differs from `next.client` when a
- * messenger's SDK did not come and the app goes on with the website's adapter.
- */
-export function setMiniApp(next: MiniAppSdk, clientValue: MiniAppClient, rawInitData: string): void {
-  sdk = next
+export function setLaunch(clientValue: MessengerClient, rawInitData: string): void {
   client.value = clientValue
   initData.value = rawInitData
   launch.value = rawInitData ? parseInitData(rawInitData) : null
+}
+
+export function setSdk(next: MiniAppSdk): void {
+  sdk.value = next
+  backButton.connect(next.raw?.BackButton)
 
   stopColorScheme()
   colorScheme.value = next.colorScheme

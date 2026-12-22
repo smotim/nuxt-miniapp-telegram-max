@@ -6,11 +6,20 @@ import { STORAGE_PREFIX as RUNTIME_STORAGE_PREFIX } from '../../src/runtime/clie
 
 const root = document.documentElement
 
+const OPTIONS: EarlyDetectOptions = {
+  storagePrefix: STORAGE_PREFIX,
+  classPrefix: CLASS_PREFIX,
+  attribute: 'data-color-scheme',
+  scripts: { telegram: 'https://telegram.test/sdk.js', max: 'https://max.test/sdk.js' },
+  dev: false,
+}
+
 /** The same way the page runs it: from its source text. */
 function runAsInlineScript(options: Partial<EarlyDetectOptions> = {}) {
-  const all = { storagePrefix: STORAGE_PREFIX, classPrefix: CLASS_PREFIX, attribute: 'data-color-scheme', dev: false, ...options }
-  new Function(`(${earlyDetect.toString()})(${JSON.stringify(all)})`)()
+  new Function(`(${earlyDetect.toString()})(${JSON.stringify({ ...OPTIONS, ...options })})`)()
 }
+
+const preloaded = () => Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel=preload]'), link => link.href)
 
 const DATA = encodeURIComponent('auth_date=1&hash=abc')
 
@@ -19,10 +28,14 @@ beforeEach(() => {
   localStorage.clear()
   root.className = ''
   root.removeAttribute('data-color-scheme')
+  document.head.innerHTML = ''
   window.history.replaceState(null, '', '/')
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('earlyDetect', () => {
   it('shares its prefixes with the runtime', () => {
@@ -30,7 +43,7 @@ describe('earlyDetect', () => {
     expect(CLASS_PREFIX).toBe(RUNTIME_CLASS_PREFIX)
   })
 
-  it('marks <html> and restores the scheme in a messenger', () => {
+  it('marks <html>, restores the scheme and starts fetching the script in a messenger', () => {
     vi.stubGlobal('TelegramWebviewProxy', {})
     localStorage.setItem(`${STORAGE_PREFIX}color-scheme`, 'dark')
     window.history.replaceState(null, '', `/#tgWebAppData=${DATA}`)
@@ -38,6 +51,7 @@ describe('earlyDetect', () => {
 
     expect(root.className).toBe('mini-app-telegram')
     expect(root.getAttribute('data-color-scheme')).toBe('dark')
+    expect(preloaded()).toEqual([OPTIONS.scripts.telegram])
   })
 
   it('leaves the website alone', () => {
@@ -46,6 +60,7 @@ describe('earlyDetect', () => {
 
     expect(root.className).toBe('')
     expect(root.hasAttribute('data-color-scheme')).toBe(false)
+    expect(preloaded()).toEqual([])
   })
 
   it('needs no messenger around the page in development', () => {
@@ -63,7 +78,6 @@ describe('earlyDetect', () => {
     }
     window.history.replaceState(null, '', `/#tgWebAppData=${DATA}`)
     runAsInlineScript()
-    vi.restoreAllMocks()
 
     expect(root.className).toBe('mini-app-telegram')
   })

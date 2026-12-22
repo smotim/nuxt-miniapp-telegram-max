@@ -12,14 +12,18 @@ interface BackButtonLike {
  * «back» closed the whole app. So the layers form a stack: the SDK sees the top
  * handler, a release brings back the one below, and the button hides only when
  * the stack is empty.
+ *
+ * The stack outlives the SDK it works for: layers pushed while the SDK is still
+ * on its way get their button when it comes.
  */
-export function createBackButtonStack(button: BackButtonLike | undefined) {
-  const stack: Array<() => void> = []
+export function createBackButtonStack() {
+  const layers: Array<() => void> = []
+  let button: BackButtonLike | undefined
   let attached: (() => void) | null = null
 
   function sync(): void {
     if (!button) return
-    const top = stack.at(-1) ?? null
+    const top = layers.at(-1) ?? null
     if (top === attached) return
 
     try {
@@ -39,23 +43,29 @@ export function createBackButtonStack(button: BackButtonLike | undefined) {
   }
 
   return {
+    /** Adds a layer on top; returns its release. */
     push(handler: () => void): () => void {
-      if (!button) return () => {}
-
       // Each layer gets its own function, so the same handler pushed twice is two layers.
       const layer = () => handler()
-      stack.push(layer)
+      layers.push(layer)
       sync()
 
-      let released = false
       return () => {
-        if (released) return
-        released = true
-        // Layers are not always released top-down (a page may unmount after its modal).
-        const index = stack.lastIndexOf(layer)
-        if (index !== -1) stack.splice(index, 1)
+        // Layers are not always released top-down: a page may unmount after its modal.
+        const index = layers.indexOf(layer)
+        if (index === -1) return
+        layers.splice(index, 1)
         sync()
       }
     },
+
+    /** The button to work with from now on; undefined when the client has none. */
+    connect(next: BackButtonLike | undefined): void {
+      button = next
+      attached = null
+      sync()
+    },
   }
 }
+
+export const backButton = createBackButtonStack()

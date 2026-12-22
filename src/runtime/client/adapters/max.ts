@@ -1,13 +1,11 @@
 import type { MaxMiniAppSdk, MaxWebApp, MiniAppHaptics } from '../../types'
-import { createBackButtonStack } from '../backButton'
+import { backButton } from '../backButton'
 import { callSdkSafely } from '../sdk'
 import { isLinkOf, mediaColorScheme, onMediaColorSchemeChange } from './shared'
 
 const MAX_LINK_HOSTS = ['max.ru']
 
 export function createMaxSdk(max: MaxWebApp, platformFallback: string | null): MaxMiniAppSdk {
-  const backButton = createBackButtonStack(max.BackButton)
-
   const haptics: MiniAppHaptics = {
     supported: !!max.HapticFeedback,
     impact: style => callSdkSafely(() => max.HapticFeedback?.impactOccurred?.(style)),
@@ -54,7 +52,7 @@ export function createMaxSdk(max: MaxWebApp, platformFallback: string | null): M
     },
 
     haptics,
-    pushBackButton: handler => backButton.push(handler),
+    pushBackButton: backButton.push,
 
     // MAX has no native popups.
     showPopup: () => null,

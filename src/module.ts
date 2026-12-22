@@ -15,12 +15,13 @@ export interface ModuleOptions {
   max: {
     sdkUrl: string
   }
-  /** How long to wait for the SDK script, ms. */
+  /** How long hydration waits for the SDK script, ms. One that comes later is still connected. */
   sdkTimeout: number
   /**
    * An inline script in <head> marks <html> with `mini-app-telegram` /
-   * `mini-app-max` before the first paint. Turn off under a CSP without inline
-   * scripts — the plugin then sets the class, once the app's own code runs.
+   * `mini-app-max` before the first paint and starts fetching the SDK. Turn off
+   * under a CSP without inline scripts — the plugin then does both, once the
+   * app's own code runs.
    */
   earlyDetect: boolean
   /** Call the messenger's `ready()` once the app is hydrated. Turn off to call `useMiniApp().ready()` yourself. */
@@ -86,6 +87,7 @@ export default defineNuxtModule<ModuleOptions>({
         storagePrefix: STORAGE_PREFIX,
         classPrefix: CLASS_PREFIX,
         attribute: options.colorSchemeAttribute,
+        scripts: { telegram: options.telegram.sdkUrl, max: options.max.sdkUrl },
         dev: nuxt.options.dev,
       }
       nuxt.options.app.head.script ||= []

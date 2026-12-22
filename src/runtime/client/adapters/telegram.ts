@@ -1,12 +1,11 @@
 import type { ColorScheme, DownloadStatus, MiniAppHaptics, ShareStatus, TelegramMiniAppSdk, TelegramWebApp } from '../../types'
-import { createBackButtonStack } from '../backButton'
+import { backButton } from '../backButton'
 import { callSdkSafely, waitForSdkStatus } from '../sdk'
 import { callWithCallback, isLinkOf } from './shared'
 
 const TELEGRAM_LINK_HOSTS = ['t.me', 'telegram.me']
 
 export function createTelegramSdk(tg: TelegramWebApp, platformFallback: string | null): TelegramMiniAppSdk {
-  const backButton = createBackButtonStack(tg.BackButton)
   const colorScheme = (): ColorScheme => (tg.colorScheme === 'dark' ? 'dark' : 'light')
 
   const haptics: MiniAppHaptics = {
@@ -46,7 +45,7 @@ export function createTelegramSdk(tg: TelegramWebApp, platformFallback: string |
     },
 
     haptics,
-    pushBackButton: handler => backButton.push(handler),
+    pushBackButton: backButton.push,
 
     showPopup(params) {
       const showPopup = tg.showPopup

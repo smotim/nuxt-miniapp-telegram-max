@@ -1,4 +1,5 @@
 import type { MiniAppHaptics, WebMiniAppSdk } from '../../types'
+import { backButton } from '../backButton'
 import { mediaColorScheme, onMediaColorSchemeChange, openInNewTab } from './shared'
 
 const noop = () => {}
@@ -34,7 +35,8 @@ export function createWebSdk(): WebMiniAppSdk {
     openInternalLink: openInNewTab,
 
     haptics,
-    pushBackButton: () => noop,
+    // No button here, but the messenger's SDK may still come and take the layers over. Not on the server, which would pile them up.
+    pushBackButton: handler => (typeof window === 'undefined' ? noop : backButton.push(handler)),
 
     showPopup: () => null,
     showConfirm: () => null,

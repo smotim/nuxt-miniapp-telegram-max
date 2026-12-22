@@ -22,10 +22,16 @@ function fakeButton() {
   return button
 }
 
+function stackWithButton() {
+  const button = fakeButton()
+  const stack = createBackButtonStack()
+  stack.connect(button)
+  return { button, stack }
+}
+
 describe('createBackButtonStack', () => {
   it('gives the button to the top layer and back on release', () => {
-    const button = fakeButton()
-    const stack = createBackButtonStack(button)
+    const { button, stack } = stackWithButton()
     const pressed: string[] = []
 
     const releasePage = stack.push(() => pressed.push('page'))
@@ -43,8 +49,7 @@ describe('createBackButtonStack', () => {
   })
 
   it('keeps the top layer when one below is released first', () => {
-    const button = fakeButton()
-    const stack = createBackButtonStack(button)
+    const { button, stack } = stackWithButton()
     const pressed: string[] = []
 
     const releasePage = stack.push(() => pressed.push('page'))
@@ -57,8 +62,7 @@ describe('createBackButtonStack', () => {
   })
 
   it('treats the same handler pushed twice as two layers, and a double release as one', () => {
-    const button = fakeButton()
-    const stack = createBackButtonStack(button)
+    const { button, stack } = stackWithButton()
     const handler = () => {}
 
     const first = stack.push(handler)
@@ -69,7 +73,23 @@ describe('createBackButtonStack', () => {
     expect(button.visible).toBe(true)
   })
 
-  it('does nothing without a button', () => {
-    expect(() => createBackButtonStack(undefined).push(() => {})()).not.toThrow()
+  it('gives the layers their button when the SDK comes after them', () => {
+    const stack = createBackButtonStack()
+    const pressed: string[] = []
+    const releaseEarly = stack.push(() => pressed.push('closed before the SDK came'))
+    stack.push(() => pressed.push('page'))
+    releaseEarly()
+
+    const button = fakeButton()
+    stack.connect(button)
+    expect(button.visible).toBe(true)
+    button.press()
+    expect(pressed).toEqual(['page'])
+  })
+
+  it('leaves the button of the messenger alone while nobody needs it', () => {
+    const { button, stack } = stackWithButton()
+    expect(button.handler).toBeNull()
+    expect(() => stack.connect(undefined)).not.toThrow()
   })
 })

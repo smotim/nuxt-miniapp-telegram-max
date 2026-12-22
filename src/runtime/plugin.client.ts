@@ -3,6 +3,7 @@ import type { NuxtApp, Plugin } from '#app'
 import { defineNuxtPlugin, useRuntimeConfig } from '#imports'
 import type { MaxWebApp, MiniAppSdk, TelegramWebApp } from './types'
 import { createMaxSdk } from './client/adapters/max'
+import { createPendingSdk } from './client/adapters/pending'
 import { createTelegramSdk } from './client/adapters/telegram'
 import { createWebSdk } from './client/adapters/web'
 import {
@@ -13,11 +14,11 @@ import {
   launchParam,
   restartOnNewLaunch,
   stripLaunchHash,
-  withLaunchHash,
 } from './client/launch'
 import type { Launch } from './client/launch'
-import { loadSdk } from './client/sdk'
-import { client, colorScheme, initDataHeaderNames, launch, sdkMissing, setMiniApp, startParam } from './client/state'
+import { connectSdk } from './client/sdk'
+import type { RawSdk } from './client/sdk'
+import { client, colorScheme, currentSdk, initDataHeaderNames, launch, sdkMissing, setLaunch, setSdk, startParam } from './client/state'
 import { localSet } from './client/storage'
 
 /*
@@ -27,6 +28,9 @@ import { localSet } from './client/storage'
  * and the app's plugins and route middleware read `useMiniApp()` as final. That
  * is also why the outcome is state (`startParam`, `sdkMissing`) and not runtime
  * hooks: the app would register its handlers after the hooks were called.
+ *
+ * Only the SDK may come later, when the network is that bad. Until then the app
+ * runs as the website; init data and the start parameter do not need the SDK.
  */
 const plugin: Plugin = defineNuxtPlugin({
   name: 'nuxt-miniapp-telegram-max',
@@ -37,24 +41,21 @@ const plugin: Plugin = defineNuxtPlugin({
 
     if (launched) {
       document.documentElement.classList.add(CLASS_PREFIX + launched.client)
-      const raw = await withLaunchHash(launched, () => loadSdk(launched.client, options[launched.client].sdkUrl, options.sdkTimeout))
+      setLaunch(launched.client, launched.initData)
+      const connected = connect(launched, options[launched.client].sdkUrl)
 
-      // No SDK — no network, a blocked CDN — and the app goes on as the website.
-      // Init data still signs requests, and the start parameter still counts.
-      const sdk = raw ? createSdk(launched, raw) : createWebSdk()
-      sdkMissing.value = !raw
-      setMiniApp(sdk, launched.client, launched.initData)
+      if (options.expand) currentSdk().expand()
+      if (!options.verticalSwipes) currentSdk().setVerticalSwipes(false)
+      if (options.autoReady) nuxtApp.hooks.hookOnce('app:suspense:resolve', () => currentSdk().ready())
 
-      if (options.expand) sdk.expand()
-      if (!options.verticalSwipes) sdk.setVerticalSwipes(false)
-      if (options.autoReady) nuxtApp.hooks.hookOnce('app:suspense:resolve', () => sdk.ready())
+      await Promise.race([connected, new Promise(resolve => setTimeout(resolve, options.sdkTimeout))])
 
       // After a reload it would take the user back to the page of the link.
       if (!launched.reloaded) startParam.value = launch.value?.startParam ?? launchParam(launched, 'startParam')
       rememberLaunch(nuxtApp, launched)
     }
     else {
-      setMiniApp(createWebSdk(), 'web', '')
+      setSdk(createWebSdk())
     }
 
     if (options.cleanLaunchHash) {
@@ -67,6 +68,27 @@ const plugin: Plugin = defineNuxtPlugin({
 
 export default plugin
 
+/** Resolves when the SDK is there or the first attempt has failed; the SDK takes over from the stand-in whenever it comes. */
+function connect(launched: Launch, src: string): Promise<void> {
+  const pending = createPendingSdk()
+  setSdk(pending.sdk)
+  sdkMissing.value = true
+
+  return connectSdk(launched, src, (raw) => {
+    const sdk = createSdk(launched, raw)
+    setSdk(sdk)
+    sdkMissing.value = false
+    pending.handOver(sdk)
+  })
+}
+
+function createSdk(launched: Launch, raw: RawSdk): MiniAppSdk {
+  const platform = launchParam(launched, 'platform')
+  return launched.client === 'telegram'
+    ? createTelegramSdk(raw as TelegramWebApp, platform)
+    : createMaxSdk(raw as MaxWebApp, platform)
+}
+
 /** For reloads of the tab, and only now: until the start parameter is out, a reload is still the same start. */
 function rememberLaunch(nuxtApp: NuxtApp, launched: Launch): void {
   if (keepLaunch(launched)) return
@@ -76,18 +98,11 @@ function rememberLaunch(nuxtApp: NuxtApp, launched: Launch): void {
   })
 }
 
-function createSdk(launched: Launch, raw: TelegramWebApp | MaxWebApp): MiniAppSdk {
-  const platform = launchParam(launched, 'platform')
-  return launched.client === 'telegram'
-    ? createTelegramSdk(raw as TelegramWebApp, platform)
-    : createMaxSdk(raw as MaxWebApp, platform)
-}
-
 /** Mirrors the color scheme into an attribute on <html>; the messenger's own is also remembered for the next launch. */
 function syncColorSchemeAttribute(attribute: string): void {
   if (!attribute) return
-  watch(colorScheme, (scheme) => {
+  watch([colorScheme, sdkMissing], ([scheme, missing]) => {
     document.documentElement.setAttribute(attribute, scheme)
-    if (client.value !== 'web' && !sdkMissing.value) localSet('color-scheme', scheme)
+    if (client.value !== 'web' && !missing) localSet('color-scheme', scheme)
   }, { immediate: true })
 }
