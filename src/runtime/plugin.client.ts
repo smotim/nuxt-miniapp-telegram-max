@@ -1,110 +1,93 @@
 import { watch } from 'vue'
 import type { NuxtApp, Plugin } from '#app'
 import { defineNuxtPlugin, useRuntimeConfig } from '#imports'
-import type { MaxWebApp, MessengerClient, MiniAppSdk, TelegramWebApp } from './types'
+import type { MaxWebApp, MiniAppSdk, TelegramWebApp } from './types'
 import { createMaxSdk } from './client/adapters/max'
 import { createTelegramSdk } from './client/adapters/telegram'
 import { createWebSdk } from './client/adapters/web'
 import {
-  captureLaunchHash,
-  claimStartParam,
-  clearLaunchHash,
-  detectClient,
-  hasLaunchInitData,
-  isLaunchHash,
-  launchHashParam,
-  resolveInitData,
-  waitForLaunchInitData,
+  CLASS_PREFIX,
+  findLaunch,
+  keepLaunch,
+  keepLaunchInHistory,
+  launchParam,
+  restartOnNewLaunch,
+  stripLaunchHash,
+  withLaunchHash,
 } from './client/launch'
+import type { Launch } from './client/launch'
 import { loadSdk } from './client/sdk'
-import { colorScheme, initDataHeaderNames, launch, sdkMissing, setMiniApp, startParam } from './client/state'
+import { client, colorScheme, initDataHeaderNames, launch, sdkMissing, setMiniApp, startParam } from './client/state'
 import { localSet } from './client/storage'
 
-/** How long to wait for init data in the hash when the SDK came without it (iOS sets it late). */
-const LATE_HASH_TIMEOUT_MS = 700
-
 /*
- * Everything the app needs is ready when this plugin returns: it runs before
- * the app's own plugins and before the first navigation, so plugins and route
- * middleware read `useMiniApp()` as final. That is also why the outcome is
- * state (`startParam`, `sdkMissing`) and not runtime hooks: the app's plugins
- * would register their handlers after the hooks were called.
+ * Runs before Nuxt's router (`order` in module.ts), and everything the app
+ * needs is ready when it returns. So the launch parameters are out of the
+ * address before the router reads it — init data never gets into the route —
+ * and the app's plugins and route middleware read `useMiniApp()` as final. That
+ * is also why the outcome is state (`startParam`, `sdkMissing`) and not runtime
+ * hooks: the app would register its handlers after the hooks were called.
  */
 const plugin: Plugin = defineNuxtPlugin({
   name: 'nuxt-miniapp-telegram-max',
   async setup(nuxtApp) {
     const options = useRuntimeConfig().public.miniApps
     Object.assign(initDataHeaderNames, options.initDataHeaders)
-    const client = detectClient()
+    const launched = findLaunch()
 
-    if (client === 'web') {
-      setMiniApp(createWebSdk(), 'web', '')
-      syncColorSchemeAttribute(options.colorSchemeAttribute, false)
-      return
-    }
+    if (launched) {
+      document.documentElement.classList.add(CLASS_PREFIX + launched.client)
+      const raw = await withLaunchHash(launched, () => loadSdk(launched.client, options[launched.client].sdkUrl, options.sdkTimeout))
 
-    captureLaunchHash()
-    const raw = await loadSdk(client, options[client].sdkUrl, options.sdkTimeout)
-
-    if (raw) {
-      if (!raw.initData && !hasLaunchInitData(client)) {
-        await waitForLaunchInitData(client, LATE_HASH_TIMEOUT_MS)
-      }
-      const sdk = createSdk(client, raw)
-      setMiniApp(sdk, client, resolveInitData(client, raw.initData))
-      syncColorSchemeAttribute(options.colorSchemeAttribute, true)
+      // No SDK — no network, a blocked CDN — and the app goes on as the website.
+      // Init data still signs requests, and the start parameter still counts.
+      const sdk = raw ? createSdk(launched, raw) : createWebSdk()
+      sdkMissing.value = !raw
+      setMiniApp(sdk, launched.client, launched.initData)
 
       if (options.expand) sdk.expand()
       if (!options.verticalSwipes) sdk.setVerticalSwipes(false)
       if (options.autoReady) nuxtApp.hooks.hookOnce('app:suspense:resolve', () => sdk.ready())
+
+      // After a reload it would take the user back to the page of the link.
+      if (!launched.reloaded) startParam.value = launch.value?.startParam ?? launchParam(launched, 'startParam')
+      rememberLaunch(nuxtApp, launched)
     }
     else {
-      // Opened in the messenger, but its SDK did not come: no network, a
-      // blocked CDN. The app goes on as the website; init data, if the tab
-      // has it, still signs requests, and the start parameter still counts.
-      setMiniApp(createWebSdk(), client, resolveInitData(client, null))
-      sdkMissing.value = true
+      setMiniApp(createWebSdk(), 'web', '')
     }
 
-    const param = launch.value?.startParam
-      ?? raw?.initDataUnsafe?.start_param
-      ?? launchHashParam(client, 'startParam')
-    if (param && claimStartParam(param, launch.value?.hash ?? '')) startParam.value = param
-
-    // After mount: the router's first navigation restores the URL it started with.
-    if (options.cleanLaunchHash) nuxtApp.hooks.hookOnce('app:mounted', () => removeLaunchHash(nuxtApp))
+    if (options.cleanLaunchHash) {
+      stripLaunchHash()
+      restartOnNewLaunch(launched)
+    }
+    syncColorSchemeAttribute(options.colorSchemeAttribute)
   },
 })
 
 export default plugin
 
-/**
- * Through the router where there is one: clearing only the address bar would
- * leave init data in the route (`fullPath`), for analytics to send away and
- * for the next `router.replace({ query })` to put back. A string location, so
- * it suits both vue-router and Nuxt's own router of apps without pages.
- */
-function removeLaunchHash(nuxtApp: NuxtApp): void {
-  const router: NuxtApp['$router'] | undefined = nuxtApp.$router
-  const route = router?.currentRoute.value
-  if (!router || !route || !isLaunchHash(route.hash)) return clearLaunchHash()
-  Promise.resolve(router.replace(route.fullPath.slice(0, route.fullPath.indexOf('#')))).catch(() => {})
+/** For reloads of the tab, and only now: until the start parameter is out, a reload is still the same start. */
+function rememberLaunch(nuxtApp: NuxtApp, launched: Launch): void {
+  if (keepLaunch(launched)) return
+  // Before the router's first navigation, which it makes on the same hook.
+  nuxtApp.hooks.hookOnce('app:created', () => {
+    nuxtApp.$router.afterEach(() => keepLaunchInHistory(launched))
+  })
 }
 
-function createSdk(client: MessengerClient, raw: TelegramWebApp | MaxWebApp): MiniAppSdk {
-  const platform = launchHashParam(client, 'platform')
-  return client === 'telegram'
+function createSdk(launched: Launch, raw: TelegramWebApp | MaxWebApp): MiniAppSdk {
+  const platform = launchParam(launched, 'platform')
+  return launched.client === 'telegram'
     ? createTelegramSdk(raw as TelegramWebApp, platform)
     : createMaxSdk(raw as MaxWebApp, platform)
 }
 
-/** Mirrors the color scheme into an attribute on <html>; in a mini app also remembers it for the next launch. */
-function syncColorSchemeAttribute(attribute: string, remember: boolean): void {
+/** Mirrors the color scheme into an attribute on <html>; the messenger's own is also remembered for the next launch. */
+function syncColorSchemeAttribute(attribute: string): void {
   if (!attribute) return
-  const apply = (scheme: string) => {
+  watch(colorScheme, (scheme) => {
     document.documentElement.setAttribute(attribute, scheme)
-    if (remember) localSet('color-scheme', scheme)
-  }
-  apply(colorScheme.value)
-  watch(colorScheme, apply)
+    if (client.value !== 'web' && !sdkMissing.value) localSet('color-scheme', scheme)
+  }, { immediate: true })
 }

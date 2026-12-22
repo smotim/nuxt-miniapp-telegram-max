@@ -1,3 +1,7 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { Frame } from 'playwright-core'
+import { onTestFinished } from 'vitest'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import { signInitData, userFields } from '../signInitData'
@@ -45,8 +49,41 @@ export async function createBrowserPage(): Promise<NuxtPage> {
   return page
 }
 
+/** The web version of a messenger: the mini app in a frame of another site. */
+export async function frameOfMessenger(launch: string): Promise<{ frame: Frame, received: () => Promise<string[]> }> {
+  const messenger = createServer((_, response) => {
+    response.setHeader('Content-Type', 'text/html')
+    response.end(`<script>received = []; addEventListener('message', event => received.push(JSON.parse(event.data).eventType))</script>
+      <iframe src="${launch.replaceAll('&', '&amp;')}" width="400" height="600"></iframe>`)
+  })
+  await new Promise<void>(resolve => messenger.listen(0, '127.0.0.1', resolve))
+  onTestFinished(() => void messenger.close())
+
+  const page = await createBrowserPage()
+  await page.goto(`http://127.0.0.1:${(messenger.address() as AddressInfo).port}`, { waitUntil: 'networkidle' })
+  return {
+    frame: page.frames()[1]!,
+    received: () => page.evaluate(() => (window as unknown as { received: string[] }).received),
+  }
+}
+
+/** The addresses of the messengers' scripts the page asks for, from now on. */
+export function requestsForScripts(page: NuxtPage): string[] {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if ((Object.values(SCRIPTS) as string[]).includes(request.url())) requests.push(request.url())
+  })
+  return requests
+}
+
+export async function text(page: Pick<NuxtPage, 'locator'>, test: string): Promise<string | undefined> {
+  return (await page.locator(`[data-test="${test}"]`).textContent())?.trim()
+}
+
 export interface LaunchOptions {
   path?: string
+  /** The fragment of the app's own link: Telegram puts its parameters after it. */
+  fragment?: string
   user?: string
   startParam?: string
 }
@@ -54,11 +91,11 @@ export interface LaunchOptions {
 const TELEGRAM_THEME = JSON.stringify({ bg_color: '#17212b', text_color: '#f5f5f5' })
 
 /** The address Telegram opens a mini app at. */
-export function telegramLaunch({ path = '/', user = 'Ann', startParam }: LaunchOptions = {}): string {
+export function telegramLaunch({ path = '/', fragment, user = 'Ann', startParam }: LaunchOptions = {}): string {
   const extra: Record<string, string> = startParam ? { start_param: startParam } : {}
   const initData = signInitData(userFields({ id: 1, first_name: user }, extra), TELEGRAM_TOKEN)
   const params = `tgWebAppData=${encodeURIComponent(initData)}&tgWebAppVersion=9.1&tgWebAppPlatform=ios&tgWebAppThemeParams=${encodeURIComponent(TELEGRAM_THEME)}`
-  return url(`${path}#${params}`)
+  return url(`${path}#${fragment ? `${fragment}?` : ''}${params}`)
 }
 
 /** The address MAX opens a mini app at. */

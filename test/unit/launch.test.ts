@@ -1,115 +1,203 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  claimStartParam,
-  clearLaunchHash,
-  clientOfHash,
-  detectClient,
-  extractInitData,
-  launchHashParam,
-  resetDetectedClient,
-  resolveInitData,
+  findLaunch,
+  keepLaunch,
+  keepLaunchInHistory,
+  launchParam,
+  restartOnNewLaunch,
+  stripLaunchHash,
+  withLaunchHash,
 } from '../../src/runtime/client/launch'
 
 const INIT_DATA = 'auth_date=1761580800&query_id=AAH&user=%7B%22id%22%3A1%7D&hash=abc123'
+const TELEGRAM = `tgWebAppData=${encodeURIComponent(INIT_DATA)}&tgWebAppVersion=9.1&tgWebAppPlatform=ios`
+const MAX = `WebAppData=${encodeURIComponent(INIT_DATA)}&WebAppPlatform=android&WebAppVersion=26.2.0`
 
-function setHash(hash: string) {
-  window.history.replaceState(null, '', `/page${hash ? `#${hash}` : ''}`)
+function open(hash: string, state: unknown = null) {
+  window.history.replaceState(state, '', `/page?tab=1${hash ? `#${hash}` : ''}`)
 }
 
 beforeEach(() => {
   sessionStorage.clear()
-  resetDetectedClient()
-  setHash('')
-  delete (window as { Telegram?: unknown }).Telegram
-  delete (window as { WebApp?: unknown }).WebApp
+  open('')
+  vi.stubGlobal('TelegramWebviewProxy', {})
+  vi.stubGlobal('WebViewHandler', {})
 })
 
-describe('clientOfHash', () => {
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('findLaunch', () => {
+  it('is null on the website', () => {
+    expect(findLaunch()).toBeNull()
+    open('section=WebAppData=no')
+    expect(findLaunch()).toBeNull()
+  })
+
   it('tells Telegram from MAX by the parameter names', () => {
-    expect(clientOfHash(`tgWebAppData=${encodeURIComponent(INIT_DATA)}&tgWebAppPlatform=ios`)).toBe('telegram')
-    expect(clientOfHash(`WebAppData=${encodeURIComponent(INIT_DATA)}&WebAppPlatform=android`)).toBe('max')
-    expect(clientOfHash('section=WebAppData=no')).toBeNull()
-    expect(clientOfHash('')).toBeNull()
+    open(TELEGRAM)
+    expect(findLaunch()).toEqual({ client: 'telegram', hash: TELEGRAM, initData: INIT_DATA, reloaded: false })
+    open(MAX)
+    expect(findLaunch()).toEqual({ client: 'max', hash: MAX, initData: INIT_DATA, reloaded: false })
   })
 
-  it('needs data to take a hash for MAX: its parameter names are generic', () => {
-    expect(clientOfHash('WebAppPlatform=1')).toBeNull()
-    expect(clientOfHash('tgWebAppPlatform=ios&tgWebAppVersion=9.0')).toBe('telegram')
-  })
-})
-
-describe('extractInitData', () => {
-  it('reads Telegram data', () => {
-    expect(extractInitData(`tgWebAppData=${encodeURIComponent(INIT_DATA)}&tgWebAppVersion=9.0`, 'telegram')).toBe(INIT_DATA)
+  it('takes a launch without data from Telegram only: the parameter names of MAX are generic', () => {
+    open('tgWebAppVersion=9.1&tgWebAppPlatform=ios')
+    expect(findLaunch()).toMatchObject({ client: 'telegram', initData: '' })
+    open('WebAppPlatform=1')
+    expect(findLaunch()).toBeNull()
   })
 
-  it('reads MAX data encoded as one parameter', () => {
-    expect(extractInitData(`WebAppData=${encodeURIComponent(INIT_DATA)}&WebAppPlatform=ios`, 'max')).toBe(INIT_DATA)
+  it('finds the parameters after the fragment of the app', () => {
+    open(`/events?${TELEGRAM}`)
+    expect(findLaunch()).toMatchObject({ client: 'telegram', hash: TELEGRAM, initData: INIT_DATA })
+    open(`map=1&${TELEGRAM}`)
+    expect(findLaunch()).toMatchObject({ client: 'telegram', hash: TELEGRAM, initData: INIT_DATA })
   })
 
-  it('reads MAX data sent as plain fields among its service keys', () => {
-    const hash = `WebAppData=auth_date=1761580800&query_id=AAH&user=%7B%22id%22%3A1%7D&hash=abc123&WebAppPlatform=ios&WebAppVersion=1`
-    expect(extractInitData(hash, 'max')).toBe(INIT_DATA)
-  })
-
-  it('ignores data cut short', () => {
-    expect(extractInitData('tgWebAppData=query_id', 'telegram')).toBeNull()
+  it('takes the launch from a script the app has put on the page itself', () => {
+    vi.stubGlobal('Telegram', { WebApp: { initData: INIT_DATA } })
+    expect(findLaunch()).toMatchObject({ client: 'telegram', initData: INIT_DATA, reloaded: false })
+    keepLaunch(findLaunch()!)
+    expect(findLaunch()).toMatchObject({ client: 'telegram', initData: INIT_DATA, reloaded: true })
   })
 })
 
-describe('detectClient', () => {
-  it('is the website without launch parameters', () => {
-    expect(detectClient()).toBe('web')
+describe('findLaunch after a reload', () => {
+  it('is the launch of the tab', () => {
+    open(MAX)
+    keepLaunch(findLaunch()!)
+    open('')
+    expect(findLaunch()).toEqual({ client: 'max', hash: MAX, initData: INIT_DATA, reloaded: true })
   })
 
-  it('takes the client from the hash and keeps it for reloads without one', () => {
-    setHash(`WebAppData=${encodeURIComponent(INIT_DATA)}`)
-    expect(detectClient()).toBe('max')
+  it('is the launch of the history entry where the storage is blocked', () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access is denied', 'SecurityError')
+    })
+    open(MAX, { position: 3 })
+    expect(keepLaunch(findLaunch()!)).toBe(false)
+    keepLaunchInHistory(findLaunch()!)
 
-    resetDetectedClient()
-    setHash('')
-    expect(detectClient()).toBe('max')
+    expect(window.history.state.position).toBe(3)
+    open('', window.history.state)
+    expect(findLaunch()).toMatchObject({ client: 'max', initData: INIT_DATA, reloaded: true })
   })
 
-  it('falls back to the SDK globals', () => {
-    (window as { Telegram?: unknown }).Telegram = { WebApp: { initData: INIT_DATA } }
-    expect(detectClient()).toBe('telegram')
+  it('tells another launch from the same one left in the address', () => {
+    open(TELEGRAM)
+    keepLaunch(findLaunch()!)
+    expect(findLaunch()!.reloaded).toBe(true)
+
+    open(TELEGRAM.replace('abc123', 'def456'))
+    expect(findLaunch()!.reloaded).toBe(false)
+    open(MAX)
+    expect(findLaunch()).toMatchObject({ client: 'max', reloaded: false })
+  })
+
+  it('does not carry data over to a launch that came without it', () => {
+    open(TELEGRAM)
+    keepLaunch(findLaunch()!)
+    open('tgWebAppVersion=9.1&tgWebAppPlatform=ios')
+    expect(findLaunch()!.initData).toBe('')
+  })
+
+  // What vue-router leaves of the hash once it has decoded and written it back.
+  it.each([
+    ['Telegram', TELEGRAM],
+    ['MAX', MAX],
+  ])('goes back to the launch of the tab when the address was rewritten: %s', (_, hash) => {
+    open(hash)
+    keepLaunch(findLaunch()!)
+    open(decodeURIComponent(hash))
+    expect(findLaunch()).toMatchObject({ hash, initData: INIT_DATA, reloaded: true })
   })
 })
 
-describe('resolveInitData', () => {
-  it('skips the cut-short SDK value for the hash, then remembers it for the tab', () => {
-    setHash(`tgWebAppData=${encodeURIComponent(INIT_DATA)}`)
-    detectClient()
-    expect(resolveInitData('telegram', 'query_id')).toBe(INIT_DATA)
+describe('findLaunch without a messenger around the page', () => {
+  beforeEach(() => vi.unstubAllGlobals())
 
-    setHash('')
-    expect(resolveInitData('telegram', '')).toBe(INIT_DATA)
+  it('is the website: anyone can put launch parameters into a link', () => {
+    open(TELEGRAM)
+    expect(findLaunch()).toBeNull()
+    open(MAX)
+    expect(findLaunch()).toBeNull()
   })
 
-  it('prefers whole SDK data', () => {
-    const fromSdk = INIT_DATA.replace('abc123', 'def456')
-    setHash(`tgWebAppData=${encodeURIComponent(INIT_DATA)}`)
-    expect(resolveInitData('telegram', fromSdk)).toBe(fromSdk)
+  it('takes only the bridge of the same messenger', () => {
+    open(TELEGRAM)
+    vi.stubGlobal('WebViewHandler', {})
+    expect(findLaunch()).toBeNull()
+    vi.stubGlobal('external', { notify: () => {} })
+    expect(findLaunch()!.client).toBe('telegram')
+  })
+
+  it('takes a frame for the web version of a messenger', () => {
+    vi.stubGlobal('parent', {})
+    open(TELEGRAM)
+    expect(findLaunch()!.client).toBe('telegram')
+    open(MAX)
+    expect(findLaunch()!.client).toBe('max')
   })
 })
 
-describe('launch hash', () => {
-  it('reads the platform and start parameter of the launch after the hash is gone', () => {
-    setHash(`tgWebAppData=${encodeURIComponent(INIT_DATA)}&tgWebAppPlatform=android&tgWebAppStartParam=lecture_42`)
-    detectClient()
-    clearLaunchHash()
+describe('the launch hash in the address', () => {
+  it('leaves the fragment of the app and the query', () => {
+    open(`/events?${TELEGRAM}`)
+    stripLaunchHash()
+    expect(window.location.search + window.location.hash).toBe('?tab=1#/events')
 
+    open(MAX)
+    stripLaunchHash()
     expect(window.location.hash).toBe('')
-    expect(window.location.pathname).toBe('/page')
-    expect(launchHashParam('telegram', 'platform')).toBe('android')
-    expect(launchHashParam('telegram', 'startParam')).toBe('lecture_42')
+
+    open('comments')
+    stripLaunchHash()
+    expect(window.location.hash).toBe('#comments')
   })
 
-  it('gives a start parameter once per launch: not after a reload, again on a new launch', () => {
-    expect(claimStartParam('lecture_42', 'hash-a')).toBe(true)
-    expect(claimStartParam('lecture_42', 'hash-a')).toBe(false)
-    expect(claimStartParam('lecture_42', 'hash-b')).toBe(true)
-    expect(claimStartParam('lecture_43', 'hash-b')).toBe(true)
+  it('comes back for the script of the messenger only', async () => {
+    open('comments')
+    const launch = { client: 'telegram' as const, hash: TELEGRAM, initData: INIT_DATA }
+    const seen = await withLaunchHash(launch, async () => window.location.hash)
+
+    expect(seen).toBe(`#${TELEGRAM}`)
+    expect(window.location.hash).toBe('#comments')
+  })
+
+  it('does not undo a navigation made meanwhile', async () => {
+    const launch = { client: 'telegram' as const, hash: TELEGRAM, initData: INIT_DATA }
+    await withLaunchHash(launch, async () => window.history.pushState(null, '', '/events/5#top'))
+    expect(window.location.pathname + window.location.hash).toBe('/events/5#top')
+  })
+
+  it('keeps the parameters of the launch readable', () => {
+    open(`${TELEGRAM}&tgWebAppStartParam=lecture_42`)
+    const launch = findLaunch()!
+    stripLaunchHash()
+    expect(launchParam(launch, 'platform')).toBe('ios')
+    expect(launchParam(launch, 'startParam')).toBe('lecture_42')
+  })
+})
+
+describe('restartOnNewLaunch', () => {
+  function arrive(hash: string) {
+    open(hash)
+    window.dispatchEvent(new Event('hashchange'))
+  }
+
+  it('starts the page over for another launch, not for the one it has', () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    open(TELEGRAM)
+    restartOnNewLaunch(findLaunch())
+
+    arrive(TELEGRAM)
+    arrive('comments')
+    expect(reload).not.toHaveBeenCalled()
+
+    arrive(TELEGRAM.replace('abc123', 'def456'))
+    expect(reload).toHaveBeenCalledOnce()
   })
 })

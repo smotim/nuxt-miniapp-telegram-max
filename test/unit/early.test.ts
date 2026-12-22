@@ -1,45 +1,108 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { earlyDetect, STORAGE_PREFIX } from '../../src/early'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLASS_PREFIX, earlyDetect, STORAGE_PREFIX } from '../../src/early'
+import type { EarlyDetectOptions } from '../../src/early'
+import { CLASS_PREFIX as RUNTIME_CLASS_PREFIX, findLaunch } from '../../src/runtime/client/launch'
 import { STORAGE_PREFIX as RUNTIME_STORAGE_PREFIX } from '../../src/runtime/client/storage'
-import { detectClient, resetDetectedClient } from '../../src/runtime/client/launch'
 
-const options = { prefix: STORAGE_PREFIX, classPrefix: 'mini-app-', attribute: 'data-color-scheme' }
+const root = document.documentElement
 
 /** The same way the page runs it: from its source text. */
-function runAsInlineScript() {
-  new Function(`(${earlyDetect.toString()})(${JSON.stringify(options)})`)()
+function runAsInlineScript(options: Partial<EarlyDetectOptions> = {}) {
+  const all = { storagePrefix: STORAGE_PREFIX, classPrefix: CLASS_PREFIX, attribute: 'data-color-scheme', dev: false, ...options }
+  new Function(`(${earlyDetect.toString()})(${JSON.stringify(all)})`)()
 }
+
+const DATA = encodeURIComponent('auth_date=1&hash=abc')
 
 beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
-  resetDetectedClient()
-  document.documentElement.className = ''
-  document.documentElement.removeAttribute('data-color-scheme')
+  root.className = ''
+  root.removeAttribute('data-color-scheme')
   window.history.replaceState(null, '', '/')
 })
 
+afterEach(() => vi.unstubAllGlobals())
+
 describe('earlyDetect', () => {
-  it('shares the storage prefix with the runtime', () => {
+  it('shares its prefixes with the runtime', () => {
     expect(STORAGE_PREFIX).toBe(RUNTIME_STORAGE_PREFIX)
+    expect(CLASS_PREFIX).toBe(RUNTIME_CLASS_PREFIX)
   })
 
-  it('marks <html>, restores the scheme, and hands the launch to the runtime', () => {
+  it('marks <html> and restores the scheme in a messenger', () => {
+    vi.stubGlobal('TelegramWebviewProxy', {})
     localStorage.setItem(`${STORAGE_PREFIX}color-scheme`, 'dark')
-    window.history.replaceState(null, '', '/#tgWebAppData=x&tgWebAppPlatform=ios')
+    window.history.replaceState(null, '', `/#tgWebAppData=${DATA}`)
     runAsInlineScript()
-    window.history.replaceState(null, '', '/')
 
-    expect(document.documentElement.classList.contains('mini-app-telegram')).toBe(true)
-    expect(document.documentElement.getAttribute('data-color-scheme')).toBe('dark')
-    expect(detectClient()).toBe('telegram')
+    expect(root.className).toBe('mini-app-telegram')
+    expect(root.getAttribute('data-color-scheme')).toBe('dark')
   })
 
   it('leaves the website alone', () => {
     localStorage.setItem(`${STORAGE_PREFIX}color-scheme`, 'dark')
     runAsInlineScript()
 
-    expect(document.documentElement.className).toBe('')
-    expect(document.documentElement.hasAttribute('data-color-scheme')).toBe(false)
+    expect(root.className).toBe('')
+    expect(root.hasAttribute('data-color-scheme')).toBe(false)
   })
+
+  it('needs no messenger around the page in development', () => {
+    window.history.replaceState(null, '', `/#WebAppData=${DATA}`)
+    runAsInlineScript({ dev: true })
+    expect(root.className).toBe('mini-app-max')
+  })
+
+  it('marks <html> when the storage is blocked', () => {
+    vi.stubGlobal('TelegramWebviewProxy', {})
+    for (const storage of ['sessionStorage', 'localStorage']) {
+      vi.spyOn(window, storage as 'sessionStorage', 'get').mockImplementation(() => {
+        throw new DOMException('Access is denied', 'SecurityError')
+      })
+    }
+    window.history.replaceState(null, '', `/#tgWebAppData=${DATA}`)
+    runAsInlineScript()
+    vi.restoreAllMocks()
+
+    expect(root.className).toBe('mini-app-telegram')
+  })
+})
+
+/** The class of the early script and the client of the plugin must never differ. */
+describe('earlyDetect and findLaunch agree', () => {
+  const hashes = [
+    '',
+    'comments',
+    'WebAppPlatform=1',
+    `tgWebAppData=${DATA}`,
+    'tgWebAppVersion=9.1&tgWebAppPlatform=ios',
+    `/events?tgWebAppData=${DATA}`,
+    `map=1&tgWebAppVersion=9.1&tgWebAppPlatform=ios`,
+    `WebAppData=${DATA}&WebAppPlatform=ios`,
+    `/events?WebAppData=${DATA}`,
+    'section=WebAppData=no',
+  ]
+  const places = {
+    'a browser': {},
+    'Telegram': { TelegramWebviewProxy: {} },
+    'old Telegram Desktop': { external: { notify: () => {} } },
+    'MAX': { WebViewHandler: {} },
+    'a frame': { parent: {} },
+  }
+
+  for (const [place, globals] of Object.entries(places)) {
+    it.each(hashes)(`in ${place}: #%s`, (hash) => {
+      for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
+      for (const [address, stored] of [[hash, ''], ['', hash]] as const) {
+        root.className = ''
+        window.history.replaceState(null, '', `/${address && `#${address}`}`)
+        sessionStorage.setItem(`${STORAGE_PREFIX}launch-hash`, stored)
+        runAsInlineScript()
+
+        const launch = findLaunch()
+        expect(root.className).toBe(launch ? `mini-app-${launch.client}` : '')
+      }
+    })
+  }
 })

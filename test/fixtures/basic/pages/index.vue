@@ -3,6 +3,12 @@
     <p class="only-messenger">
       messenger
     </p>
+    <NuxtLink
+      data-test="to-event"
+      to="/events/5"
+    >
+      Event
+    </NuxtLink>
     <!-- The server renders the website: state of the client goes after hydration. -->
     <ClientOnly>
       <p data-test="client">
@@ -19,6 +25,9 @@
       </p>
       <p data-test="route">
         {{ route.fullPath }}
+      </p>
+      <p data-test="first-route">
+        {{ firstRoute }}
       </p>
       <button
         data-test="open-modal"
@@ -46,6 +55,7 @@
 <script setup lang="ts">
 const miniApp = useMiniApp()
 const route = useRoute()
+const firstRoute = route.fullPath
 const modalOpen = ref(false)
 const server = ref('')
 
@@ -53,4 +63,9 @@ async function checkServer() {
   const answer = await $fetch('/api/me', { headers: miniApp.initDataHeaders() })
   server.value = `${answer.client}:${answer.name}`
 }
+
+/** `/?next=/events/5`: the app goes on at once, before anything else could. */
+onMounted(() => {
+  if (route.query.next) navigateTo(String(route.query.next))
+})
 </script>

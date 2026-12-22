@@ -1,61 +1,57 @@
-/**
- * The runtime's storage prefix (`runtime/client/storage.ts`). Repeated here
- * because the module may not import runtime code; a test keeps them equal.
+/*
+ * What the early script and the runtime have in common, repeated here because
+ * the module may not import runtime code. A test keeps the two equal.
  */
+
+/** Prefix of the keys in sessionStorage and localStorage. */
 export const STORAGE_PREFIX = 'nuxt-miniapp:'
+/** Prefix of the classes on <html>: `mini-app-telegram`, `mini-app-max`. */
+export const CLASS_PREFIX = 'mini-app-'
 
 export interface EarlyDetectOptions {
-  /** sessionStorage / localStorage key prefix, the same as the runtime's. */
-  prefix: string
-  /** Class prefix for <html>: `${classPrefix}telegram`, `${classPrefix}max`. */
+  storagePrefix: string
   classPrefix: string
   /** Attribute for the color scheme on <html>, or empty to leave it alone. */
   attribute: string
+  /** In development launch parameters are enough, without a messenger around the page. */
+  dev: boolean
 }
 
 /**
  * Runs as an inline script in <head>, before the page is drawn and before
  * hydration: marks <html> with the messenger, so markup rendered on the server
  * (always as the website) can differ by CSS without a flash, and restores the
- * last color scheme of the mini app. Captures the launch hash, which the
- * router drops on the first navigation. Without launch parameters it listens
- * for `hashchange`: iOS Telegram may set the hash after the page started
- * loading. Blocked storage ends it quietly — the plugin detects the client again.
+ * last color scheme of the mini app. It only looks: the launch itself is taken
+ * by the plugin, by the same rules (`runtime/client/launch.ts`).
  *
  * Stringified into every page: it must not reference anything outside itself,
  * and comments stay out of its body, or they ship too.
  */
 export function earlyDetect(options: EarlyDetectOptions): void {
-  try {
-    const root = document.documentElement
-    const capture = () => {
-      const hash = location.hash.slice(1)
-      const client = /(?:^|&)tgWebApp(?:Data|Platform)=/.test(hash)
-        ? 'telegram'
-        : /(?:^|&)WebAppData=/.test(hash) ? 'max' : null
-      if (client) {
-        sessionStorage.setItem(`${options.prefix}client`, client)
-        sessionStorage.setItem(`${options.prefix}launch-hash`, hash)
-      }
-      return client || sessionStorage.getItem(`${options.prefix}client`)
+  const root = document.documentElement
+  const read = (storage: 'sessionStorage' | 'localStorage', key: string) => {
+    try {
+      return window[storage].getItem(options.storagePrefix + key) || ''
     }
-
-    const client = capture()
-    if (client !== 'telegram' && client !== 'max') {
-      addEventListener('hashchange', () => {
-        const late = capture()
-        if (late === 'telegram' || late === 'max') root.classList.add(options.classPrefix + late)
-      })
-      return
-    }
-
-    root.classList.add(options.classPrefix + client)
-    if (options.attribute) {
-      const scheme = localStorage.getItem(`${options.prefix}color-scheme`)
-      if (scheme === 'light' || scheme === 'dark') root.setAttribute(options.attribute, scheme)
+    catch {
+      return ''
     }
   }
-  catch {
-    return
+  const launches = {
+    telegram: /(?:^|[?&])tgWebApp(?:Data|Platform)=/,
+    max: /(?:^|[?&])WebAppData=/,
   }
+  const bridges = {
+    telegram: 'TelegramWebviewProxy' in window || 'notify' in (window.external || {}),
+    max: 'WebViewHandler' in window,
+  }
+  const clientOf = (hash: string) => (['telegram', 'max'] as const).find(client => launches[client].test(hash))
+
+  const kept = (history.state || {})[`${options.storagePrefix}launch-hash`] || read('sessionStorage', 'launch-hash')
+  const client = clientOf(location.hash.slice(1)) || clientOf(kept)
+  if (!client || !(options.dev || window.parent !== window || bridges[client])) return
+
+  root.classList.add(options.classPrefix + client)
+  const scheme = options.attribute && read('localStorage', 'color-scheme')
+  if (scheme === 'light' || scheme === 'dark') root.setAttribute(options.attribute, scheme)
 }

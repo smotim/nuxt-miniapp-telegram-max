@@ -13,12 +13,14 @@ export function sessionGet(key: string): string | null {
   }
 }
 
-export function sessionSet(key: string, value: string): void {
+/** Whether the value was stored. */
+export function sessionSet(key: string, value: string): boolean {
   try {
     window.sessionStorage.setItem(STORAGE_PREFIX + key, value)
+    return true
   }
   catch {
-    // Nothing to do: the value lives for this page only.
+    return false
   }
 }
 

@@ -1,188 +1,178 @@
 import { isCompleteInitData } from '../shared/initData'
-import type { MaxWebApp, MessengerClient, MiniAppClient, TelegramWebApp } from '../types'
-import { sessionGet, sessionSet } from './storage'
+import type { MaxWebApp, MessengerClient, TelegramWebApp } from '../types'
+import { sessionGet, sessionSet, STORAGE_PREFIX } from './storage'
 
 /**
- * Launch parameters arrive in the URL hash: Telegram's as `#tgWebAppData=…`,
- * MAX's as `#WebAppData=…`. The router drops the hash on the first navigation,
- * so it is copied to sessionStorage, which survives reloads of the tab.
- * The inline script of `earlyDetect` writes `client` and `launch-hash` too.
+ * How a mini app was opened. The messenger adds launch parameters to the URL
+ * hash: Telegram `#tgWebAppData=…`, MAX `#WebAppData=…`, after the app's own
+ * fragment where the link has one (`#/events?tgWebAppData=…`).
  */
-const KEYS = {
-  client: 'client',
-  hash: 'launch-hash',
-  startParamClaimed: 'start-param-claimed',
-  initData: (client: MessengerClient) => `init-data:${client}`,
+export interface Launch {
+  client: MessengerClient
+  /** The launch parameters as received, without the app's own fragment. The messenger's script reads them from the address. */
+  hash: string
+  /** Raw init data; empty when the messenger sent none. */
+  initData: string
 }
 
-const HASH_PARAMS = {
-  telegram: { data: 'tgWebAppData', platform: 'tgWebAppPlatform', startParam: 'tgWebAppStartParam' },
-  max: { data: 'WebAppData', platform: 'WebAppPlatform', startParam: 'WebAppStartParam' },
-} as const
+/** Classes on <html>: `mini-app-telegram`, `mini-app-max`. */
+export const CLASS_PREFIX = 'mini-app-'
 
-/** Service keys of the MAX hash: in the unencoded form they sit next to the data fields. */
-const MAX_SERVICE_KEYS = new Set(['WebAppData', 'WebAppPlatform', 'WebAppVersion', 'WebAppDeviceName', 'WebAppStartParam'])
+const KEPT_LAUNCH = 'launch-hash'
 
-/**
- * Telegram's parameter names are its own, and some launches come without data.
- * MAX's are generic, so it takes the data itself: a stray `#WebAppPlatform=` on
- * a website link must not switch a visitor into MAX and load MAX's script.
+/*
+ * What makes a hash a launch. Telegram's names are its own, and some of its
+ * launches come without data. MAX's are generic, so it takes the data itself:
+ * a stray `#WebAppPlatform=` on a website link is not a launch.
  */
-export function clientOfHash(hash: string): MessengerClient | null {
-  if (/(?:^|&)tgWebApp(?:Data|Platform)=/.test(hash)) return 'telegram'
-  if (/(?:^|&)WebAppData=/.test(hash)) return 'max'
+const HASH_PARAMS: Record<MessengerClient, { launch: RegExp, first: RegExp, data: string, platform: string, startParam: string }> = {
+  telegram: {
+    launch: /(?:^|[?&])tgWebApp(?:Data|Platform)=/,
+    first: /(^|[?&])tgWebApp[A-Z]\w*=/,
+    data: 'tgWebAppData',
+    platform: 'tgWebAppPlatform',
+    startParam: 'tgWebAppStartParam',
+  },
+  max: {
+    launch: /(?:^|[?&])WebAppData=/,
+    first: /(^|[?&])WebApp[A-Z]\w*=/,
+    data: 'WebAppData',
+    platform: 'WebAppPlatform',
+    startParam: 'WebAppStartParam',
+  },
+}
+
+const CLIENTS = Object.keys(HASH_PARAMS) as MessengerClient[]
+
+/** Splits a hash into the app's own fragment and the launch parameters; null when it has none. */
+function splitHash(hash: string): { own: string, client: MessengerClient, params: string } | null {
+  for (const client of CLIENTS) {
+    const { launch, first } = HASH_PARAMS[client]
+    const start = launch.test(hash) ? first.exec(hash) : null
+    if (start) return { client, own: hash.slice(0, start.index), params: hash.slice(start.index + start[1]!.length) }
+  }
   return null
 }
 
+function readLaunch(hash: string): Launch & { cutShort: boolean } | null {
+  const parts = splitHash(hash)
+  if (!parts) return null
+  const data = new URLSearchParams(parts.params).get(HASH_PARAMS[parts.client].data)
+  const complete = isCompleteInitData(data)
+  return { client: parts.client, hash: parts.params, initData: complete ? data : '', cutShort: !!data && !complete }
+}
+
 function currentHash(): string {
-  const hash = window.location.hash
-  return hash.startsWith('#') ? hash.slice(1) : hash
-}
-
-/** Copies launch parameters from the URL hash, if it has them. */
-export function captureLaunchHash(): void {
-  const hash = currentHash()
-  const client = clientOfHash(hash)
-  if (!client) return
-  sessionSet(KEYS.client, client)
-  sessionSet(KEYS.hash, hash)
-}
-
-/** The launch hash: the current one, or the one captured earlier in this tab. */
-function launchHash(): string {
-  const hash = currentHash()
-  return clientOfHash(hash) ? hash : (sessionGet(KEYS.hash) ?? '')
-}
-
-let detected: MiniAppClient | null = null
-
-/**
- * Which client the app runs in, synchronously: by the tab's record, the launch
- * hash, then the SDK globals. Cached for the page. Always `web` on the server.
- */
-export function detectClient(): MiniAppClient {
-  if (typeof window === 'undefined') return 'web'
-  if (detected) return detected
-
-  const stored = sessionGet(KEYS.client)
-  if (stored === 'telegram' || stored === 'max') return (detected = stored)
-
-  const fromHash = clientOfHash(currentHash())
-  if (fromHash) {
-    captureLaunchHash()
-    return (detected = fromHash)
-  }
-
-  const globals = window as SdkWindow
-  if (globals.Telegram?.WebApp?.initData) return (detected = 'telegram')
-  if (globals.WebApp?.initData) return (detected = 'max')
-
-  return (detected = 'web')
-}
-
-export function extractInitData(hash: string, client: MessengerClient): string | null {
-  if (!hash) return null
-  const params = new URLSearchParams(hash)
-
-  if (client === 'telegram') {
-    const value = params.get(HASH_PARAMS.telegram.data)
-    return isCompleteInitData(value) ? value : null
-  }
-
-  // MAX sends the data either encoded as one parameter or as plain fields
-  // after `WebAppData=`, mixed with its service keys.
-  const nested = params.get(HASH_PARAMS.max.data)
-  if (isCompleteInitData(nested)) return nested
-
-  const marker = `${HASH_PARAMS.max.data}=`
-  const start = hash.indexOf(marker)
-  const flat = new URLSearchParams(start === -1 ? hash : hash.slice(start + marker.length))
-  const fields = new URLSearchParams()
-  flat.forEach((value, key) => {
-    if (key && !MAX_SERVICE_KEYS.has(key)) fields.append(key, value)
-  })
-  const value = fields.toString()
-  return isCompleteInitData(value) ? value : null
+  return window.location.hash.replace(/^#/, '')
 }
 
 /**
- * Init data in order of trust: the SDK's if whole (it can be cut short), the
- * current hash, the captured hash, the copy kept for this tab.
+ * The launch this page belongs to: the one in the address, or the one the tab
+ * had before a reload. Null on the website, which includes a website opened by
+ * a link with somebody's launch parameters in it (`hasMessenger`).
  */
-export function resolveInitData(client: MessengerClient, fromSdk: string | null | undefined): string {
-  const value = [fromSdk, extractInitData(currentHash(), client), extractInitData(sessionGet(KEYS.hash) ?? '', client), sessionGet(KEYS.initData(client))]
-    .find(isCompleteInitData) ?? ''
+export function findLaunch(): Launch & { reloaded: boolean } | null {
+  const current = readLaunch(currentHash())
+  const kept = readLaunch(window.history.state?.[STORAGE_PREFIX + KEPT_LAUNCH] ?? sessionGet(KEPT_LAUNCH) ?? '')
+  // Data cut short means the address was rewritten: a router decodes the hash
+  // when it puts it back, and `tgWebAppData=query_id=…&user=…` falls apart.
+  const launch = current?.cutShort && kept?.client === current.client ? kept : current ?? kept ?? launchOfSdk()
+  if (!launch || !hasMessenger(launch.client)) return null
 
-  if (value) sessionSet(KEYS.initData(client), value)
-  return value
+  // Init data is signed anew on every launch, so the same parameters are the same launch.
+  return { client: launch.client, hash: launch.hash, initData: launch.initData, reloaded: launch.hash === kept?.hash }
 }
 
-export function hasLaunchInitData(client: MessengerClient): boolean {
-  return !!extractInitData(launchHash(), client) || isCompleteInitData(sessionGet(KEYS.initData(client)))
+/** The app put a messenger's script on the page itself, and the script remembers a launch that the address no longer has. */
+function launchOfSdk(): Launch | null {
+  const { Telegram, WebApp } = window as SdkWindow
+  const initData: Record<MessengerClient, string | undefined> = { telegram: Telegram?.WebApp?.initData, max: WebApp?.initData }
+  const client = CLIENTS.find(client => initData[client])
+  return client ? readLaunch(`${HASH_PARAMS[client].data}=${encodeURIComponent(initData[client]!)}`) : null
 }
 
-export function launchHashParam(client: MessengerClient, param: 'platform' | 'startParam'): string | null {
-  const hash = launchHash()
-  if (!hash) return null
-  return new URLSearchParams(hash).get(HASH_PARAMS[client][param]) || null
+/** The transports the messengers' own scripts look for, besides the frame around the page. */
+const BRIDGES: Record<MessengerClient, () => boolean> = {
+  telegram: () => 'TelegramWebviewProxy' in window || 'notify' in (window.external ?? {}),
+  max: () => 'WebViewHandler' in window,
 }
 
 /**
- * True once per launch: the parameter survives reloads, and acting on it again
- * would send the user back to the page of the link. A launch is told by its
- * init data (signed anew on every launch), not by the parameter alone — web
- * versions of the messengers open the same link again in the same tab.
+ * Whether there is a messenger to talk to. Launch parameters alone do not prove
+ * it: anyone can put valid ones, of their own account, into a link to the site,
+ * and a visitor who follows it in a browser would be signed in as them. In a
+ * frame the messenger is taken on trust — `frame-ancestors` decides who may
+ * frame the site. In development too, for a launch to be tried in a browser.
  */
-export function claimStartParam(param: string, launchId: string): boolean {
-  const claim = `${launchId}|${param}`
-  if (sessionGet(KEYS.startParamClaimed) === claim) return false
-  sessionSet(KEYS.startParamClaimed, claim)
-  return true
+function hasMessenger(client: MessengerClient): boolean {
+  return import.meta.dev || window.parent !== window || BRIDGES[client]()
 }
 
-/** Whether the URL hash carries launch parameters. */
-export function isLaunchHash(hash: string): boolean {
-  return !!clientOfHash(hash.startsWith('#') ? hash.slice(1) : hash)
+/** Keeps the launch for reloads of this tab. False when the storage is blocked or full. */
+export function keepLaunch(launch: Launch): boolean {
+  return sessionSet(KEPT_LAUNCH, launch.hash)
 }
 
 /**
- * Removes launch parameters from the address bar of an app without a router;
- * they stay in sessionStorage. With a router, replace the route instead, or
- * the route keeps them (plugin.client.ts).
+ * Keeps the launch in the current history entry, which survives a reload where
+ * site data is blocked: a frame of a messenger's web version in a browser
+ * without third-party cookies. To be called on every new entry.
  */
-export function clearLaunchHash(): void {
-  if (!isLaunchHash(currentHash())) return
+export function keepLaunchInHistory(launch: Launch): void {
+  window.history.replaceState({ ...window.history.state, [STORAGE_PREFIX + KEPT_LAUNCH]: launch.hash }, '')
+}
+
+export function launchParam(launch: Launch, param: 'platform' | 'startParam'): string | null {
+  return new URLSearchParams(launch.hash).get(HASH_PARAMS[launch.client][param]) || null
+}
+
+/** Takes the launch parameters out of the address and leaves the app's own fragment. */
+export function stripLaunchHash(): void {
+  const parts = splitHash(currentHash())
+  if (parts) replaceHash(parts.own)
+}
+
+/**
+ * Runs with the launch parameters in the address, where the messenger's script
+ * looks for them, and puts the address back.
+ */
+export async function withLaunchHash<T>(launch: Launch, run: () => Promise<T>): Promise<T> {
+  const before = currentHash()
+  if (before === launch.hash) return run()
+
+  replaceHash(launch.hash)
   try {
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    return await run()
+  }
+  finally {
+    if (currentHash() === launch.hash) replaceHash(before)
+  }
+}
+
+function replaceHash(hash: string): void {
+  try {
+    const { pathname, search } = window.location
+    window.history.replaceState(window.history.state, '', pathname + search + (hash && `#${hash}`))
   }
   catch {
-    // A sandboxed frame may forbid it; the hash then just stays.
+    // A sandboxed frame may forbid it; the address then stays as it is.
   }
 }
 
-/** Waits for init data to appear in the hash: iOS Telegram may set it after load. */
-export function waitForLaunchInitData(client: MessengerClient, timeoutMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    const finish = () => {
-      clearTimeout(timer)
-      window.removeEventListener('hashchange', check)
-      resolve()
-    }
-    const check = () => {
-      captureLaunchHash()
-      if (hasLaunchInitData(client)) finish()
-    }
-    const timer = setTimeout(finish, timeoutMs)
-    window.addEventListener('hashchange', check)
+/**
+ * Starts the page over when another launch comes to it while it runs: a
+ * messenger may open the next link in the same webview, and iOS may set the
+ * hash after the page began to load. By then half of the app has read the
+ * previous launch.
+ */
+export function restartOnNewLaunch(launch: Launch | null): void {
+  window.addEventListener('hashchange', () => {
+    const next = readLaunch(currentHash())
+    if (next && next.hash !== launch?.hash && hasMessenger(next.client)) window.location.reload()
   })
 }
 
 export interface SdkWindow {
   Telegram?: { WebApp?: TelegramWebApp }
   WebApp?: MaxWebApp
-}
-
-/** For tests: forget the cached client. */
-export function resetDetectedClient(): void {
-  detected = null
 }

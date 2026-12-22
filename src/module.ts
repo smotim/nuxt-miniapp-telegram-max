@@ -1,6 +1,6 @@
 import { addImports, addPlugin, addServerImports, createResolver, defineNuxtModule } from '@nuxt/kit'
 import { defu } from 'defu'
-import { earlyDetect, STORAGE_PREFIX } from './early'
+import { CLASS_PREFIX, earlyDetect, STORAGE_PREFIX } from './early'
 import type { EarlyDetectOptions } from './early'
 
 export type * from './runtime/types'
@@ -19,8 +19,8 @@ export interface ModuleOptions {
   sdkTimeout: number
   /**
    * An inline script in <head> marks <html> with `mini-app-telegram` /
-   * `mini-app-max` before the first paint and keeps the launch hash. Turn off
-   * under a CSP without inline scripts — detection then happens in the plugin.
+   * `mini-app-max` before the first paint. Turn off under a CSP without inline
+   * scripts — the plugin then sets the class, once the app's own code runs.
    */
   earlyDetect: boolean
   /** Call the messenger's `ready()` once the app is hydrated. Turn off to call `useMiniApp().ready()` yourself. */
@@ -39,8 +39,6 @@ export interface ModuleOptions {
     max: string
   }
 }
-
-const CLASS_PREFIX = 'mini-app-'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -85,9 +83,10 @@ export default defineNuxtModule<ModuleOptions>({
 
     if (options.earlyDetect) {
       const early: EarlyDetectOptions = {
-        prefix: STORAGE_PREFIX,
+        storagePrefix: STORAGE_PREFIX,
         classPrefix: CLASS_PREFIX,
         attribute: options.colorSchemeAttribute,
+        dev: nuxt.options.dev,
       }
       nuxt.options.app.head.script ||= []
       nuxt.options.app.head.script.push({
@@ -97,7 +96,8 @@ export default defineNuxtModule<ModuleOptions>({
       })
     }
 
-    addPlugin({ src: resolver.resolve('./runtime/plugin.client'), mode: 'client' })
+    // Before Nuxt's router, which reads the address at -20.
+    addPlugin({ src: resolver.resolve('./runtime/plugin.client'), mode: 'client', order: -25 })
 
     addImports(['useMiniApp', 'useMiniAppBackButton', 'useMiniAppHaptics', 'useMiniAppClosingConfirmation'].map(name => ({
       name,
