@@ -39,20 +39,23 @@ export async function requireMiniAppInitData(
   const headers = config.public.miniApps.initDataHeaders
   const tokens = { telegram: config.miniApps.telegramBotToken, max: config.miniApps.maxBotToken }
 
-  for (const client of ['telegram', 'max'] as const) {
-    const initData = getHeader(event, headers[client])
-    if (!initData) continue
+  // Both, when they share one header name: then the signature tells whose init data it is.
+  const senders = (['telegram', 'max'] as const).filter(client => getHeader(event, headers[client]))
+  if (!senders.length) throw unauthorized('missing')
 
-    if (!tokens[client]) {
-      reportMissingToken(client)
-      throw unauthorized('unconfigured')
-    }
-    const result = await validateInitData(initData, tokens[client], { maxAge: options.maxAge })
-    if (!result.valid) throw unauthorized(result.reason)
-    return { client, initData, data: result.data }
+  const checkable = senders.filter(client => tokens[client])
+  if (!checkable.length) {
+    reportMissingToken(senders[0]!)
+    throw unauthorized('unconfigured')
   }
 
-  throw unauthorized('missing')
+  for (const client of checkable) {
+    const initData = getHeader(event, headers[client])!
+    const result = await validateInitData(initData, tokens[client], { maxAge: options.maxAge })
+    if (result.valid) return { client, initData, data: result.data }
+    if (result.reason !== 'signature') throw unauthorized(result.reason)
+  }
+  throw unauthorized('signature')
 }
 
 function unauthorized(reason: MiniAppRequestFailure): Error {

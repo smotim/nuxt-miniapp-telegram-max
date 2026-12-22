@@ -44,10 +44,13 @@ export interface ModuleOptions {
    * empty to leave <html> alone. Not `class`: it holds `mini-app-telegram`.
    */
   colorSchemeAttribute: string
-  /** Header names for init data, shared by `useMiniApp().initDataHeaders()` and `requireMiniAppInitData()`. */
+  /**
+   * Header names for init data, shared by `useMiniApp().initDataHeaders()` and
+   * `requireMiniAppInitData()`. One name for both messengers will do.
+   */
   initDataHeaders: {
-    telegram: string
-    max: string
+    telegram?: string
+    max?: string
   }
 }
 

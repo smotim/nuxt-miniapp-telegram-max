@@ -10,6 +10,7 @@ import {
   maxLaunch,
   requestsForScripts,
   sent,
+  TELEGRAM_TOKEN,
   telegramLaunch,
   telegramVersion,
   text,
@@ -243,6 +244,28 @@ describe('nuxt-miniapp-telegram-max', async () => {
       it('refuses MAX: the header may come from anyone', async () => {
         const initData = signInitData(userFields({ id: 2, first_name: 'Max' }), MAX_TOKEN)
         expect(await refusal({ 'X-Max-Init-Data': initData })).toEqual({ status: 401, reason: 'unconfigured' })
+      })
+    })
+
+    describe('with one header name for both messengers', () => {
+      const oneName = { NUXT_PUBLIC_MINI_APPS_INIT_DATA_HEADERS_MAX: 'x-telegram-init-data' }
+      const header = (token: string, fields = {}) => ({ 'X-Telegram-Init-Data': signInitData(userFields({ id: 1, first_name: 'Ann' }, fields), token) })
+      afterEach(() => startServer())
+
+      it('tells them apart by the signature', async () => {
+        await startServer({ env: oneName })
+        expect(await $fetch('/api/me', { headers: header(TELEGRAM_TOKEN) })).toMatchObject({ client: 'telegram' })
+        expect(await $fetch('/api/me', { headers: header(MAX_TOKEN) })).toMatchObject({ client: 'max' })
+        expect(await refusal(header('3:somebody'))).toEqual({ status: 401, reason: 'signature' })
+        for (const token of [TELEGRAM_TOKEN, MAX_TOKEN]) {
+          expect(await refusal(header(token, { auth_date: '1' }))).toEqual({ status: 401, reason: 'expired' })
+        }
+      })
+
+      it('does with the token of one messenger', async () => {
+        await startServer({ env: { ...oneName, NUXT_MINI_APPS_TELEGRAM_BOT_TOKEN: '' } })
+        expect(await $fetch('/api/me', { headers: header(MAX_TOKEN) })).toMatchObject({ client: 'max' })
+        expect(await refusal(header(TELEGRAM_TOKEN))).toEqual({ status: 401, reason: 'signature' })
       })
     })
   })
