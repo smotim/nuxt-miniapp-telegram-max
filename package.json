@@ -25,7 +25,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "prepack": "nuxt-module-build build",
@@ -43,6 +44,9 @@
     "h3": "^1.15.3",
     "ufo": "^1.6.0"
   },
+  "peerDependencies": {
+    "nuxt": "^4.0.0"
+  },
   "devDependencies": {
     "@nuxt/devtools": "^4.3.0",
     "@nuxt/eslint-config": "^1.17.0",
@@ -59,19 +63,28 @@
     "vue": "^3.5.48",
     "vue-tsc": "^3.4.4"
   },
-  "author": "Timofey",
+  "author": {
+    "name": "Timofei Smolin",
+    "url": "https://github.com/smotim"
+  },
   "keywords": [
     "nuxt",
     "nuxt-module",
+    "vue",
     "telegram",
+    "telegram-mini-app",
     "telegram-mini-apps",
+    "telegram-webapp",
+    "tma",
     "max",
     "max-messenger",
+    "mini-app",
     "mini-apps",
+    "miniapp",
     "webapp"
   ],
   "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   }
 }
