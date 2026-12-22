@@ -67,9 +67,14 @@ jobs:
           path: package.tgz
           retention-days: 7
 
-  oldest-nuxt:
+  older-nuxt:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first one, and the last before 4.5 changed how the router starts and which h3 a module gets.
+        nuxt: [4.0.0, 4.4.8]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,9 +88,11 @@ jobs:
           node-version: 26.15.1
 
       # With plugin-replace 6.1 the server of Nuxt 4.0.0 does not find its own scripts.
-      - name: Install dependencies with Nuxt 4.0.0
+      - name: Install dependencies with that Nuxt
+        env:
+          NUXT_VERSION: ${{ matrix.nuxt }}
         run: |
-          pnpm config set --location=project overrides.nuxt 4.0.0
+          pnpm config set --location=project overrides.nuxt "$NUXT_VERSION"
           pnpm config set --location=project 'overrides["@rollup/plugin-replace"]' 6.0.2
           pnpm install --no-frozen-lockfile
 

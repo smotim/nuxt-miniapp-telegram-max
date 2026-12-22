@@ -199,11 +199,12 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await text(page, 'start-param')).toBe('')
     })
 
-    it('survives a reload there on the page a plugin of the app has gone to', async () => {
+    // Nuxt then makes no navigation of its own; before 4.5 it went back to the page of the address.
+    it('survives a reload there after a plugin of the app has gone to a page', async () => {
       const page = await createWebview('telegram')
       await page.addInitScript(blockSiteData)
       await page.goto(telegramLaunch({ path: '/?redirect=/events/5' }), { waitUntil: 'networkidle' })
-      expect(new URL(page.url()).pathname).toBe('/events/5')
+      expect(await navigations(page)).toContain('/events/5')
 
       await page.reload({ waitUntil: 'networkidle' })
       expect(await text(page, 'client')).toBe('telegram')
