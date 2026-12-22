@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMaxSdk } from '../../src/runtime/client/adapters/max'
+import { createPendingSdk } from '../../src/runtime/client/adapters/pending'
 import { createTelegramSdk } from '../../src/runtime/client/adapters/telegram'
 import { createWebSdk } from '../../src/runtime/client/adapters/web'
 import type { MaxWebApp, MiniAppPopupParams, TelegramWebApp } from '../../src/runtime/types'
@@ -241,9 +242,17 @@ describe('links', () => {
     expect(openLink).not.toHaveBeenCalled()
   })
 
+  it('to mail and phones do not wait for the messenger\'s script', () => {
+    const { open } = openers()
+    const { sdk } = createPendingSdk()
+    sdk.openLink('mailto:a@example.com')
+    sdk.openInternalLink('tel:+79990000000')
+    expect(open.mock.calls).toEqual([['mailto:a@example.com', '_blank'], ['tel:+79990000000', '_blank']])
+  })
+
   it('that would run in the page are ignored everywhere', () => {
     const { telegramSdk, maxSdk, raw, openLink, open } = openers()
-    for (const sdk of [telegramSdk, maxSdk, createWebSdk()]) {
+    for (const sdk of [telegramSdk, maxSdk, createPendingSdk().sdk, createWebSdk()]) {
       sdk.openLink('javascript:alert(1)')
       sdk.openInternalLink('data:text/html,<script>alert(1)</script>')
     }
@@ -252,10 +261,13 @@ describe('links', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
-  it('open in a new tab of the website, without a way back to it', () => {
+  it.each([
+    ['the website', createWebSdk],
+    ['a mini app whose script has not come', () => createPendingSdk().sdk],
+  ])('open in a new tab of %s, without a way back to it', (_, createSdk) => {
     const tab = { opener: window }
     const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
-    createWebSdk().openLink('https://example.com/')
+    createSdk().openLink('https://example.com/')
     expect(open).toHaveBeenCalledWith('https://example.com/', '_blank')
     expect(tab.opener).toBeNull()
   })

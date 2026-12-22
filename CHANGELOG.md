@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-23)
+
+- A `mailto:` link opens from a mini app before the messenger's script has come, too. `openLink()` sent the page itself to it then, and Telegram for Android does not open mail that way.
+
 ## 0.2.0 (2026-12-22)
 
 ### Security
