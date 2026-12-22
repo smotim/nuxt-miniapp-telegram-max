@@ -136,7 +136,7 @@ export function keepLaunch(launch: Launch): boolean {
  * without third-party cookies. To be called on every new entry.
  */
 export function keepLaunchInHistory(launch: Launch): void {
-  window.history.replaceState({ ...window.history.state, [STORAGE_PREFIX + KEPT_LAUNCH]: launch.hash }, '')
+  replaceEntry({ ...window.history.state, [STORAGE_PREFIX + KEPT_LAUNCH]: launch.hash })
 }
 
 export function launchParam(launch: Launch, param: 'platform' | 'startParam'): string | null {
@@ -167,12 +167,16 @@ export async function withLaunchHash<T>(launch: Launch, run: () => Promise<T>): 
 }
 
 function replaceHash(hash: string): void {
+  const { pathname, search } = window.location
+  replaceEntry(window.history.state, pathname + search + (hash && `#${hash}`))
+}
+
+function replaceEntry(state: unknown, address?: string): void {
   try {
-    const { pathname, search } = window.location
-    window.history.replaceState(window.history.state, '', pathname + search + (hash && `#${hash}`))
+    window.history.replaceState(state, '', address)
   }
   catch {
-    // A sandboxed frame may forbid it; the address then stays as it is.
+    // WebKit refuses once a page has done it 100 times in 10 seconds. The entry then stays as it is.
   }
 }
 

@@ -32,6 +32,15 @@ async function refusal(headers: Record<string, string>) {
 const htmlClass = (page: Pick<NuxtPage, 'evaluate'>) => page.evaluate(() => document.documentElement.className)
 const navigations = (page: NuxtPage) => page.evaluate(() => (window as unknown as { __navigations: string[] }).__navigations)
 
+/** Runs in the page. */
+function blockSiteData() {
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    Object.defineProperty(window, storage, { get() {
+      throw new DOMException('Access is denied', 'SecurityError')
+    } })
+  }
+}
+
 describe('nuxt-miniapp-telegram-max', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('../fixtures/basic', import.meta.url)),
@@ -170,13 +179,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
 
     it('starts where site data is blocked, and survives a reload', async () => {
       const page = await createWebview('telegram')
-      await page.addInitScript(() => {
-        for (const storage of ['sessionStorage', 'localStorage']) {
-          Object.defineProperty(window, storage, { get() {
-            throw new DOMException('Access is denied', 'SecurityError')
-          } })
-        }
-      })
+      await page.addInitScript(blockSiteData)
       await page.goto(telegramLaunch({ startParam: 'lecture_42' }), { waitUntil: 'networkidle' })
       expect(await text(page, 'client')).toBe('telegram')
       expect(await text(page, 'start-param')).toBe('lecture_42')
@@ -193,6 +196,16 @@ describe('nuxt-miniapp-telegram-max', async () => {
       await page.waitForSelector('[data-test="user"]')
       expect(await text(page, 'user')).toBe('Ann')
       expect(await text(page, 'start-param')).toBe('')
+    })
+
+    it('survives a reload there on the page a plugin of the app has gone to', async () => {
+      const page = await createWebview('telegram')
+      await page.addInitScript(blockSiteData)
+      await page.goto(telegramLaunch({ path: '/?redirect=/events/5' }), { waitUntil: 'networkidle' })
+      expect(new URL(page.url()).pathname).toBe('/events/5')
+
+      await page.reload({ waitUntil: 'networkidle' })
+      expect(await text(page, 'client')).toBe('telegram')
     })
   })
 

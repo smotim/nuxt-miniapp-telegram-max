@@ -98,8 +98,9 @@ function createSdk(launched: Launch, raw: RawSdk): MiniAppSdk {
 /** For reloads of the tab, and only now: until the start parameter is out, a reload is still the same start. */
 function rememberLaunch(nuxtApp: NuxtApp, launched: Launch): void {
   if (keepLaunch(launched)) return
-  // Before the router's first navigation, which it makes on the same hook.
+  // The router is there by then. It has already navigated, and maybe for the last time before the reload.
   nuxtApp.hooks.hookOnce('app:created', () => {
+    keepLaunchInHistory(launched)
     nuxtApp.$router.afterEach(() => keepLaunchInHistory(launched))
   })
 }
