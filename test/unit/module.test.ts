@@ -20,7 +20,8 @@ describe('the module', () => {
     expect(await warningsOf({ app: { head: { script: [{ src: 'https://example.com/a.js' }, { innerHTML: '1' }] } } })).toEqual([])
   })
 
-  it('does not start without the file of startRoute', async () => {
+  it('does not start with an option it cannot follow', async () => {
     await expect(warningsOf({ miniApps: { startRoute: '~~/shared/nowhere' } })).rejects.toThrow('miniApps.startRoute is \'~~/shared/nowhere\', and there is no such file')
+    await expect(warningsOf({ miniApps: { colorSchemeAttribute: 'class' } })).rejects.toThrow('miniApps.colorSchemeAttribute cannot be \'class\'')
   })
 })

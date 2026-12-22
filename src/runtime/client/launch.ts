@@ -88,7 +88,7 @@ export function findLaunch(): Launch & { reloaded: boolean } | null {
 /** The app put a messenger's script on the page itself, and the script remembers a launch that the address no longer has. */
 function launchOfSdk(): Launch | null {
   const { Telegram, WebApp } = window as SdkWindow
-  const initData: Record<MessengerClient, string | undefined> = { telegram: Telegram?.WebApp?.initData, max: WebApp?.initData }
+  const initData: Record<MessengerClient, string | null | undefined> = { telegram: Telegram?.WebApp?.initData, max: WebApp?.initData }
   const client = CLIENTS.find(client => initData[client])
   return client ? readLaunch(`${HASH_PARAMS[client].data}=${encodeURIComponent(initData[client]!)}`) : null
 }

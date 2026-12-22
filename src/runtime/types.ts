@@ -208,8 +208,8 @@ interface MainButtonLike {
 
 /**
  * `window.Telegram.WebApp` from telegram-web-app.js: what this module uses and
- * the window chrome apps commonly set through `sdk.raw`. For the whole API,
- * cast to the types of `@types/telegram-web-app`.
+ * the window chrome apps commonly set through `sdk.raw`. For the whole API:
+ * `sdk.raw as unknown as WebApp`, with `WebApp` of `@types/telegram-web-app`.
  */
 export interface TelegramWebApp {
   initData: string
@@ -250,10 +250,11 @@ export interface TelegramWebApp {
 /**
  * `window.WebApp` from MAX's max-web-app.js. Its methods answer with promises
  * that reject with `{ error: { code } }` where the client lacks them. It has no
- * theme: no `colorScheme`, no `themeParams`, no theme event (checked 22.12.2026).
+ * theme: no `colorScheme`, no `themeParams`, no theme event. For the whole API:
+ * `sdk.raw as unknown as WebApp`, with `WebApp` of `@maxhub/max-web-app-types`.
  */
 export interface MaxWebApp {
-  initData: string
+  initData: string | null
   initDataUnsafe?: { start_param?: string }
   platform?: 'ios' | 'android' | 'desktop' | 'web' | null
   version?: string | null

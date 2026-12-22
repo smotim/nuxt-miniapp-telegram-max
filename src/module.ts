@@ -39,7 +39,10 @@ export interface ModuleOptions {
   expand: boolean
   /** Swipe down closes the app. Turn off when the page has its own vertical gestures. */
   verticalSwipes: boolean
-  /** Set the color scheme as this attribute on <html> (e.g. `data-color-scheme`); empty to leave <html> alone. */
+  /**
+   * Set the color scheme as this attribute on <html> (e.g. `data-color-scheme`);
+   * empty to leave <html> alone. Not `class`: it holds `mini-app-telegram`.
+   */
   colorSchemeAttribute: string
   /** Header names for init data, shared by `useMiniApp().initDataHeaders()` and `requireMiniAppInitData()`. */
   initDataHeaders: {
@@ -72,6 +75,9 @@ export default defineNuxtModule<ModuleOptions>({
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
+    if (options.colorSchemeAttribute === 'class') {
+      throw new Error('nuxt-miniapp-telegram-max: miniApps.colorSchemeAttribute cannot be \'class\', which holds mini-app-telegram and mini-app-max')
+    }
 
     nuxt.options.runtimeConfig.public.miniApps = defu(nuxt.options.runtimeConfig.public.miniApps, {
       telegram: options.telegram,
