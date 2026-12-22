@@ -1,0 +1,75 @@
+# Changelog
+
+## 0.2.0
+
+### Breaking changes
+
+- **Launch parameters count only inside a messenger.** They used to work in any
+  browser, so a link with somebody's init data in it signed whoever opened it in
+  as them. A production build now looks for the messenger as well: its bridge in
+  the webview, or a frame around the page. The browser Telegram opens links from
+  chats in has that bridge too, and is told from a mini app. `nuxt dev` works as
+  before.
+  - End-to-end tests that open a production build with a launch in the address
+    have to [define the bridge](./README.md#without-a-messenger).
+  - Code of yours that tells a mini app by the hash of the address, such as an
+    inline script in `<head>`, should go by the `mini-app-*` class on `<html>`.
+- **They leave the address before the router and your plugins start**, not after
+  the app has mounted, so init data no longer gets into the route. If you read
+  them from `location.hash` or `route.hash`, take them from `useMiniApp()`, or
+  keep them in the address with `cleanLaunchHash: false`.
+- **`showPopup()` may resolve to `null`**: the user closed the popup without a
+  button. That used to be reported as `'ok'`. Buttons of the types `default` and
+  `destructive` now need an `id`; `ok`, `close` and `cancel` answer with their
+  type when they have none.
+- **`ShareStatus` and `DownloadStatus` have a new value, `'failed'`**: the
+  messenger could not do it, or never answered. That used to be `'cancelled'` or
+  `'unsupported'`.
+- **`requireMiniAppInitData()` answers 401 with the reason `unconfigured`** when
+  there is no bot token for the messenger of the request. That used to be a 500.
+- **A `maxAge` that is not a number of seconds throws.** With `NaN`, say from an
+  unset variable, init data of any age was valid.
+- **`colorSchemeAttribute: 'class'` is an error.** It wiped the `mini-app-*` class
+  off `<html>`.
+- **`useMiniApp().sdk` may change while the app runs**: the messenger's script can
+  come late. Read it where you use it instead of keeping it in a variable.
+- **`haptics.supported` is false** in MAX for desktop and for the web and in
+  Telegram older than 6.1. Nothing happened there anyway.
+- **Nuxt 4 only.** The module no longer claims to work with Nuxt 5, which it has
+  never been tried with.
+
+### Added
+
+- `startRoute`: the page a link with a start parameter stands for. The app opens
+  there, once per launch, and it works with a server, without one and on
+  prerendered pages. It replaces a middleware that redirects by `startParam`.
+- A messenger's script that is late is connected when it comes, and one that has
+  failed is asked for again. It then gets what the app has asked for meanwhile:
+  `ready()`, `expand()`, the back button, the swipes and the closing confirmation.
+- `colorSchemeAttribute` is on `<html>` before the first paint on the website, in
+  MAX and at the first launch in Telegram as well.
+- A `<script>` tag of your own for the messengers' scripts no longer leaves the
+  back button and the popups dead. One in `app.head.script` is pointed out when
+  Nuxt starts.
+- Types `StartRoute` and `MiniAppRequestFailure`.
+
+### Fixed
+
+- A route in the address before the launch parameters, as an app with a hash
+  router has it, is kept, and init data is no longer taken for a route.
+- A reload inside the app keeps the launch where site data is blocked.
+- Another launch in the same tab starts the app over.
+- `mini-app-*` on `<html>` is set with `earlyDetect: false` too.
+- The back button: a modal that is open from the start keeps it over the page
+  around it, it no longer blinks between two pages, one press never runs two
+  handlers, and it is hidden after a load of another page.
+- Telegram's dialogs asked for at the same time open one after another, where the
+  second used to be refused, and a request Telegram has ignored no longer blocks
+  the next ones.
+- `openLink()` takes `mailto:` and `tel:` in a mini app, and relative links in MAX.
+- What MAX sends as `null` in `user` is just missing, as the types say.
+- `requireMiniAppInitData()` could answer 500 in a project that has h3 2 next to
+  Nuxt's own h3 1: the module did not declare which one it needs.
+- With one name for both messengers in `initDataHeaders` everyone from MAX got a
+  401: their init data was checked with Telegram's token.
+- TypeScript lets `initDataHeaders` have one name without the other.
