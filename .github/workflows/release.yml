@@ -1,6 +1,6 @@
 name: release
 
-# A tag v* publishes that version to npm: `npm version patch && git push --follow-tags`.
+# A tag v* publishes that version to npm: `npm version minor --sign-git-tag && git push --follow-tags`.
 # No token: npm trusts this workflow (trusted publishing, configured on npmjs.com
 # for release.yml), and provenance links the package to this commit.
 
@@ -9,52 +9,41 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  # Apart from the build and the tests, whose dependencies have no business with the right to publish.
   publish:
+    needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      id-token: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
       # Node 26 bundles npm 11.21, enough for trusted publishing (11.5.1+).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
-          cache: pnpm
           registry-url: https://registry.npmjs.org
 
-      - name: The tag matches package.json
-        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: The tag is the version of the package
+        run: |
+          version=$(tar -xzOf package.tgz package/package.json | node -p 'JSON.parse(fs.readFileSync(0)).version')
+          test "v$version" = "$GITHUB_REF_NAME"
 
-      - name: Prepare
-        run: pnpm dev:prepare
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Types
-        run: pnpm test:types
-
-      - name: Chromium for the end-to-end tests
-        run: pnpm exec playwright-core install --with-deps chromium
-
-      - name: Test
-        run: pnpm test
-
-      # prepack builds dist/ first.
       - name: Publish
-        run: npm publish --access public
+        run: npm publish ./package.tgz --access public

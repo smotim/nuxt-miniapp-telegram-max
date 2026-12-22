@@ -10,6 +10,7 @@ export default createConfigForNuxt({
     // Nuxt apps inside the repo: their pages and layouts follow Nuxt's rules.
     src: [
       './playground',
+      './test/consumer/project/app',
       './test/fixtures/basic',
     ],
   },

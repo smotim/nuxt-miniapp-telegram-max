@@ -55,7 +55,7 @@ export default defineNuxtModule<ModuleOptions>({
   meta: {
     name: 'nuxt-miniapp-telegram-max',
     configKey: 'miniApps',
-    compatibility: { nuxt: '>=4.0.0' },
+    compatibility: { nuxt: '^4.0.0' },
   },
   defaults: {
     telegram: { sdkUrl: 'https://telegram.org/js/telegram-web-app.js' },

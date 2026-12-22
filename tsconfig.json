@@ -4,6 +4,7 @@
     "dist",
     "node_modules",
     "playground",
+    "test/consumer",
     "test/fixtures",
   ]
 }
