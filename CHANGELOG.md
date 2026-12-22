@@ -2,6 +2,7 @@
 
 ## 0.2.1 (2026-12-23)
 
+- The README's `frame-ancestors` header lets in every address of Telegram's web version. The one before named only `web.telegram.org`, and the app did not open at `webk.telegram.org` and `weba.telegram.org`. If you have copied it, [take the new one](https://github.com/smotim/nuxt-miniapp-telegram-max#setup).
 - A `mailto:` link opens from a mini app before the messenger's script has come, too. `openLink()` sent the page itself to it then, and Telegram for Android does not open mail that way.
 
 ## 0.2.0 (2026-12-22)

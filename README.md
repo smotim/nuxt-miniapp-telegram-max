@@ -189,7 +189,8 @@ The messengers' web versions show the app in a frame on their own site:
   routeRules: {
     '/**': {
       headers: {
-        'Content-Security-Policy': `frame-ancestors 'self' https://web.telegram.org https://*.max.ru https://*.oneme.ru`,
+        // Telegram's web version is at webk.telegram.org and weba.telegram.org as well.
+        'Content-Security-Policy': `frame-ancestors 'self' https://*.telegram.org https://*.max.ru https://*.oneme.ru`,
       },
     },
   }
