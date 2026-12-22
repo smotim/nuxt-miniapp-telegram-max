@@ -50,9 +50,9 @@ export function parseInitData(raw: string): MiniAppInitData {
 }
 
 /**
- * Whether the string is whole init data rather than a fragment: Telegram's
- * SDK on Android and desktop has been seen cutting `initData` down to
- * `query_id`, which still looks like data but can never pass the signature.
+ * Whether the string is whole init data rather than its beginning: that is what
+ * is left of `tgWebAppData=…` after a router has decoded the hash. It still
+ * looks like data but can never pass the signature.
  */
 export function isCompleteInitData(raw: string | null | undefined): raw is string {
   if (!raw) return false

@@ -160,10 +160,10 @@ function replaceHash(hash: string): void {
 }
 
 /**
- * Starts the page over when another launch comes to it while it runs: a
- * messenger may open the next link in the same webview, and iOS may set the
- * hash after the page began to load. By then half of the app has read the
- * previous launch.
+ * Starts the page over when it is given another launch while it runs: if
+ * nothing else in the address differs, the browser only changes the hash.
+ * Telegram does that with a bot that answers a request to join a chat with one
+ * more mini app, and so does a launch pasted into the address bar.
  */
 export function restartOnNewLaunch(launch: Launch | null): void {
   window.addEventListener('hashchange', () => {

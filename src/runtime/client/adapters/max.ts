@@ -4,7 +4,7 @@ import { callSdkSafely, isLinkOf, mediaColorScheme, onMediaColorSchemeChange, op
 
 const MAX_LINK_HOSTS = ['max.ru']
 
-/** The desktop and web clients have no haptics: they reject every call, and the script logs each as an error. */
+/** The desktop and web clients have no haptics. The web one rejects every call, and the script logs each as an error. */
 const PLATFORMS_WITH_HAPTICS = ['ios', 'android']
 
 export function createMaxSdk(max: MaxWebApp, platformOfLaunch: string | null): MaxMiniAppSdk {
@@ -15,7 +15,7 @@ export function createMaxSdk(max: MaxWebApp, platformOfLaunch: string | null): M
     client: 'max',
     raw: max,
     platform,
-    // No theme in MAX's SDK: the webview follows the system scheme.
+    // No theme in MAX's SDK: the scheme of the system is all there is to go by.
     get colorScheme() {
       return mediaColorScheme()
     },
@@ -68,7 +68,7 @@ async function statusOf<TDone extends string>(
   }
 }
 
-/** By the code of the rejection: `{ error: { code: 'client.web_app_max_share.not_supported' } }`. */
+/** By the code of the rejection: `{ error: { code: 'client.unsupported_method.unsupported_method' } }`. */
 function isUnsupported(error: unknown): boolean {
   const { code } = (error as { error?: { code?: unknown } } | undefined)?.error ?? {}
   return typeof code === 'string' && /\.(?:not_supported|unsupported_method)$/.test(code)

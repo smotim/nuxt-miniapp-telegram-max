@@ -243,7 +243,7 @@ export interface TelegramWebApp {
 /**
  * `window.WebApp` from MAX's max-web-app.js. Its methods answer with promises
  * that reject with `{ error: { code } }` where the client lacks them. It has no
- * theme: no `colorScheme`, no `themeParams`, no theme event (checked 27.10.2026).
+ * theme: no `colorScheme`, no `themeParams`, no theme event (checked 22.12.2026).
  */
 export interface MaxWebApp {
   initData: string

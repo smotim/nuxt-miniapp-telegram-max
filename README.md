@@ -28,10 +28,9 @@ initData на сервере.
 - **Мигание при SSR.** Сервер всегда рисует сайт. Ещё до первой отрисовки на
   `<html>` встаёт класс `mini-app-telegram` или `mini-app-max` — разметка «только
   для мессенджера» показывается без мигания и без ошибок гидрации.
-- **Обрезанная initData.** Telegram на Android и десктопе отдаёт в
-  `Telegram.WebApp.initData` огрызок вида `query_id`; модуль берёт данные из хеша запуска.
-- **Поздний хеш на iOS.** Telegram на iOS иногда ставит параметры запуска уже после
-  загрузки страницы — модуль их дожидается.
+- **Роутер портит initData.** Vue Router раскодирует хеш запуска, когда переписывает
+  адрес, и скрипт Telegram читает из него вместо данных огрызок `query_id`. Модуль
+  забирает параметры запуска раньше роутера.
 - **Перезагрузка внутри приложения.** Роутер стирает хеш при первой навигации; после
   F5 на внутренней странице мессенджер и initData не теряются.
 - **Start-параметр один раз.** `?startapp=…` срабатывает один раз за запуск —
@@ -111,10 +110,10 @@ the server.
 It is a thin layer over the official scripts
 ([telegram-web-app.js](https://core.telegram.org/bots/webapps),
 [max-web-app.js](https://dev.max.ru/docs/webapps/bridge)): it loads the
-messenger's script only inside that messenger and works around what real
-clients do — init data cut short on Android and desktop, the launch hash set
-late on iOS, the hash dropped by the router, reloads deep inside the app, MAX
-rejecting a promise on every haptic tap in a browser, an SDK that never comes.
+messenger's script only inside that messenger and takes care of what the script
+does not: a router that decodes the launch hash and breaks init data in it,
+reloads deep inside the app, MAX rejecting a promise on every haptic tap in a
+browser, an SDK that never comes.
 For a Telegram-only app with every feature of the platform, see
 [tma.js](https://github.com/Telegram-Mini-Apps/tma.js).
 
@@ -223,7 +222,7 @@ export default defineNuxtConfig({
 
 | Option | |
 | --- | --- |
-| `telegram.sdkUrl` | Serve your own copy where telegram.org is slow to reach (Telegram's webview ignores the device's proxy). |
+| `telegram.sdkUrl` | Serve your own copy where telegram.org is slow to reach (mini apps do not go through the proxy set in Telegram). |
 | `sdkTimeout` | Inside a messenger the app waits for its SDK before hydrating — up to this long when the network is bad. The website never waits. |
 | `earlyDetect` | The inline `<head>` script behind the `mini-app-*` classes. Turn off under a CSP without inline scripts; the plugin still detects the client. |
 | `autoReady` | Call the messenger's `ready()` once the app is hydrated. |

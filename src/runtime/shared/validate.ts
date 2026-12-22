@@ -25,8 +25,8 @@ const encoder = new TextEncoder()
  * HMAC-SHA256("WebAppData", bot token). Web Crypto only, so it runs on Node,
  * Bun, Deno and edge workers alike.
  *
- * A day by default: web versions of the messengers send the same init data
- * for as long as the tab stays open.
+ * A day by default: init data is signed once, when the app is opened, and the
+ * app may stay open for hours.
  *
  * @see https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
  * @see https://dev.max.ru/docs/webapps/validation

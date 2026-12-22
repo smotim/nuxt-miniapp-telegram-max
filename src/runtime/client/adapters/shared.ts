@@ -64,7 +64,7 @@ export function openFromWebsite(url: string): void {
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
-/** The system color scheme: what MAX (it has no theme in its SDK) and the website go by. */
+/** The color scheme of the system: for the website, and for MAX, whose SDK has no theme. */
 export function mediaColorScheme(): ColorScheme {
   return window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
 }

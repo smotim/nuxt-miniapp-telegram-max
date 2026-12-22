@@ -66,8 +66,9 @@ function settled(element: HTMLElement): Promise<boolean> {
 
 /**
  * Waits for the same script in a tag of the app itself: it must not run twice.
- * Only an `async` one can still be on its way — the browser has dealt with the
- * others before the app starts — and it may have failed before anyone listened.
+ * Only an `async` one can still be on its way: the browser runs the others
+ * before the app starts, or a `defer` one below it while `runScript` fetches the
+ * file. And it may have failed before anyone listened.
  */
 async function tagOfApp(src: string): Promise<void> {
   const { href } = new URL(src, document.baseURI)

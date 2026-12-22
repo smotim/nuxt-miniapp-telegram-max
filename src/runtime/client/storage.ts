@@ -1,7 +1,7 @@
-/**
- * Storage that never throws: private windows, blocked site data and some
- * messenger webviews throw on access instead of returning null.
+/*
+ * Storage that never throws: where site data is blocked, any access to it does.
  */
+
 export const STORAGE_PREFIX = 'nuxt-miniapp:'
 
 export function sessionGet(key: string): string | null {
