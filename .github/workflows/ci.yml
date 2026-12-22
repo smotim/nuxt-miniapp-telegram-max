@@ -48,8 +48,10 @@ jobs:
       - name: Types
         run: pnpm test:types
 
+      # The runner has the libraries Chromium needs: --with-deps would add only
+      # fonts, 22 MB from a mirror that takes minutes at times.
       - name: Chromium for the end-to-end tests
-        run: pnpm exec playwright-core install --with-deps chromium
+        run: pnpm exec playwright-core install chromium
 
       - name: Test
         run: pnpm test
@@ -100,7 +102,7 @@ jobs:
         run: pnpm dev:prepare
 
       - name: Chromium for the end-to-end tests
-        run: pnpm exec playwright-core install --with-deps chromium
+        run: pnpm exec playwright-core install chromium
 
       - name: Test
         run: pnpm test
