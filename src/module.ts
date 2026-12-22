@@ -25,10 +25,10 @@ export interface ModuleOptions {
   /** How long hydration waits for the SDK script, ms. One that comes later is still connected. */
   sdkTimeout: number
   /**
-   * An inline script in <head> marks <html> with `mini-app-telegram` /
-   * `mini-app-max` before the first paint and starts fetching the SDK. Turn off
-   * under a CSP without inline scripts — the plugin then does both, once the
-   * app's own code runs.
+   * An inline script in <head> marks <html> before the first paint, with
+   * `mini-app-telegram` / `mini-app-max` and the color scheme, and starts
+   * fetching the SDK. Turn off under a CSP without inline scripts — the plugin
+   * then does it all, once the app's own code runs.
    */
   earlyDetect: boolean
   /** Call the messenger's `ready()` once the app is hydrated. Turn off to call `useMiniApp().ready()` yourself. */

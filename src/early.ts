@@ -22,10 +22,11 @@ export interface EarlyDetectOptions {
 /**
  * Runs as an inline script in <head>, before the page is drawn and before
  * hydration: marks <html> with the messenger, so markup rendered on the server
- * (always as the website) can differ by CSS without a flash, restores the last
- * color scheme of the mini app and starts fetching the messenger's script,
- * which hydration waits for. It only looks: the launch itself is taken by the
- * plugin, by the same rules (`runtime/client/launch.ts`).
+ * (always as the website) can differ by CSS without a flash, sets the color
+ * scheme and starts fetching the messenger's script, which hydration waits for.
+ * Telegram's theme is known only to that script, so here it is the one of the
+ * last time. The script only looks: the launch itself is taken by the plugin,
+ * by the same rules (`runtime/client/launch.ts`).
  *
  * Stringified into every page: it must not reference anything outside itself,
  * and comments stay out of its body, or they ship too.
@@ -56,11 +57,16 @@ export function earlyDetect(options: EarlyDetectOptions): void {
   const clientOf = (hash: string) => (['telegram', 'max'] as const).find(client => launches[client].test(hash))
 
   const kept = (history.state || {})[`${options.storagePrefix}launch-hash`] || read('sessionStorage', 'launch-hash')
-  const client = clientOf(location.hash.slice(1)) || clientOf(kept)
-  if (!client || !(options.dev || window.parent !== window || bridges[client])) return
+  const launched = clientOf(location.hash.slice(1)) || clientOf(kept)
+  const client = launched && (options.dev || window.parent !== window || bridges[launched]) ? launched : 'web'
+
+  if (options.attribute) {
+    const last = client === 'telegram' && read('localStorage', 'color-scheme')
+    const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    root.setAttribute(options.attribute, last === 'light' || last === 'dark' ? last : system)
+  }
+  if (client === 'web') return
 
   root.classList.add(options.classPrefix + client)
-  const scheme = options.attribute && read('localStorage', 'color-scheme')
-  if (scheme === 'light' || scheme === 'dark') root.setAttribute(options.attribute, scheme)
   document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'preload', as: 'script', href: options.scripts[client] }))
 }

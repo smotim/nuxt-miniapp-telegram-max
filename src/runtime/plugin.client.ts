@@ -105,11 +105,11 @@ function rememberLaunch(nuxtApp: NuxtApp, launched: Launch): void {
   })
 }
 
-/** Mirrors the color scheme into an attribute on <html>; the messenger's own is also remembered for the next launch. */
+/** Mirrors the color scheme into an attribute on <html>; Telegram's own is also remembered for the next launch. */
 function syncColorSchemeAttribute(attribute: string): void {
   if (!attribute) return
   watch([colorScheme, sdkMissing], ([scheme, missing]) => {
     document.documentElement.setAttribute(attribute, scheme)
-    if (client.value !== 'web' && !missing) localSet('color-scheme', scheme)
+    if (client.value === 'telegram' && !missing) localSet('color-scheme', scheme)
   }, { immediate: true })
 }

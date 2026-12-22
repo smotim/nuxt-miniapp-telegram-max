@@ -19,6 +19,10 @@ function runAsInlineScript(options: Partial<EarlyDetectOptions> = {}) {
   new Function(`(${earlyDetect.toString()})(${JSON.stringify({ ...OPTIONS, ...options })})`)()
 }
 
+function preferScheme(scheme: 'light' | 'dark') {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === `(prefers-color-scheme: ${scheme})` }))
+}
+
 const preloaded = () => Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel=preload]'), link => link.href)
 
 const DATA = encodeURIComponent('auth_date=1&hash=abc')
@@ -54,13 +58,37 @@ describe('earlyDetect', () => {
     expect(preloaded()).toEqual([OPTIONS.scripts.telegram])
   })
 
-  it('leaves the website alone', () => {
+  it('gives the website the scheme of the system and nothing else', () => {
     localStorage.setItem(`${STORAGE_PREFIX}color-scheme`, 'dark')
+    preferScheme('light')
     runAsInlineScript()
 
     expect(root.className).toBe('')
-    expect(root.hasAttribute('data-color-scheme')).toBe(false)
+    expect(root.getAttribute('data-color-scheme')).toBe('light')
     expect(preloaded()).toEqual([])
+
+    preferScheme('dark')
+    runAsInlineScript()
+    expect(root.getAttribute('data-color-scheme')).toBe('dark')
+  })
+
+  it('goes by the scheme of the system at the first launch in Telegram, and always in MAX', () => {
+    preferScheme('dark')
+    vi.stubGlobal('TelegramWebviewProxy', {})
+    window.history.replaceState(null, '', `/#tgWebAppData=${DATA}`)
+    runAsInlineScript()
+    expect(root.getAttribute('data-color-scheme')).toBe('dark')
+
+    localStorage.setItem(`${STORAGE_PREFIX}color-scheme`, 'light')
+    vi.stubGlobal('WebViewHandler', {})
+    window.history.replaceState(null, '', `/#WebAppData=${DATA}`)
+    runAsInlineScript()
+    expect(root.getAttribute('data-color-scheme')).toBe('dark')
+  })
+
+  it('does not touch the scheme without the option', () => {
+    runAsInlineScript({ attribute: '' })
+    expect(root.getAttributeNames()).not.toContain('data-color-scheme')
   })
 
   it('needs no messenger around the page in development', () => {
