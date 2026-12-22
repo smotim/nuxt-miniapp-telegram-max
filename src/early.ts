@@ -44,8 +44,13 @@ export function earlyDetect(options: EarlyDetectOptions): void {
     telegram: /(?:^|[?&#])tgWebApp(?:Data|Platform)=/,
     max: /(?:^|[?&#])WebAppData=/,
   }
+  const { TelegramWebviewProxy: proxy, webkit } = window as {
+    TelegramWebviewProxy?: { resolveShare?: unknown }
+    webkit?: { messageHandlers?: { contentInterface?: unknown } }
+  }
+  const isBrowserOfTelegram = proxy?.resolveShare || webkit?.messageHandlers?.contentInterface
   const bridges = {
-    telegram: 'TelegramWebviewProxy' in window || 'notify' in (window.external || {}),
+    telegram: !isBrowserOfTelegram && ('TelegramWebviewProxy' in window || 'notify' in (window.external || {})),
     max: 'WebViewHandler' in window,
   }
   const clientOf = (hash: string) => (['telegram', 'max'] as const).find(client => launches[client].test(hash))

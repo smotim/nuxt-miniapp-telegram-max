@@ -70,6 +70,21 @@ describe('nuxt-miniapp-telegram-max', async () => {
       await page.reload({ waitUntil: 'networkidle' })
       expect(await text(page, 'client')).toBe('web')
     })
+
+    // Links from chats open there, and it gives every page the bridge of a mini app.
+    it('does not take them in the browser of Telegram either', async () => {
+      const page = await createWebview('telegram')
+      await page.addInitScript(() => {
+        Object.assign((window as unknown as { TelegramWebviewProxy: object }).TelegramWebviewProxy, { resolveShare() {} })
+      })
+      const requests = requestsForScripts(page)
+      await page.goto(telegramLaunch({ user: 'Mallory' }), { waitUntil: 'networkidle' })
+
+      expect(await text(page, 'client')).toBe('web')
+      expect(await text(page, 'user')).toBe('')
+      expect(requests).toEqual([])
+      expect(await htmlClass(page)).not.toContain('mini-app-')
+    })
   })
 
   describe('a launch', () => {

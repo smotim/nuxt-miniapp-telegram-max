@@ -95,8 +95,23 @@ function launchOfSdk(): Launch | null {
 
 /** The transports the messengers' own scripts look for, besides the frame around the page. */
 const BRIDGES: Record<MessengerClient, () => boolean> = {
-  telegram: () => 'TelegramWebviewProxy' in window || 'notify' in (window.external ?? {}),
+  telegram: () => !isBrowserOfTelegram() && ('TelegramWebviewProxy' in window || 'notify' in (window.external ?? {})),
   max: () => 'WebViewHandler' in window,
+}
+
+/**
+ * Telegram opens links from chats in a browser of its own, and there every page
+ * has the bridge of a mini app. What tells it from one is something no mini app
+ * is given: `resolveShare` on Android, `contentInterface` on iOS.
+ */
+function isBrowserOfTelegram(): boolean {
+  const { TelegramWebviewProxy, webkit } = window as TelegramBrowserWindow
+  return !!TelegramWebviewProxy?.resolveShare || !!webkit?.messageHandlers?.contentInterface
+}
+
+interface TelegramBrowserWindow {
+  TelegramWebviewProxy?: { resolveShare?: unknown }
+  webkit?: { messageHandlers?: { contentInterface?: unknown } }
 }
 
 /**

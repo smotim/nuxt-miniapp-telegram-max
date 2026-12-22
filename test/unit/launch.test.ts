@@ -137,6 +137,19 @@ describe('findLaunch without a messenger around the page', () => {
     expect(findLaunch()).toBeNull()
   })
 
+  it('is the website in the browser Telegram opens links in, though it has the bridge', () => {
+    open(TELEGRAM)
+    vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {}, resolveShare: () => {} })
+    expect(findLaunch()).toBeNull()
+
+    vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {} })
+    vi.stubGlobal('webkit', { messageHandlers: { performAction: {}, contentInterface: {} } })
+    expect(findLaunch()).toBeNull()
+
+    vi.stubGlobal('webkit', { messageHandlers: { performAction: {} } })
+    expect(findLaunch()!.client).toBe('telegram')
+  })
+
   it('takes only the bridge of the same messenger', () => {
     open(TELEGRAM)
     vi.stubGlobal('WebViewHandler', {})

@@ -103,6 +103,8 @@ describe('earlyDetect and findLaunch agree', () => {
     'a browser': {},
     'Telegram': { TelegramWebviewProxy: {} },
     'old Telegram Desktop': { external: { notify: () => {} } },
+    'the browser of Telegram for Android': { TelegramWebviewProxy: { resolveShare: () => {} } },
+    'the browser of Telegram for iOS': { TelegramWebviewProxy: {}, webkit: { messageHandlers: { contentInterface: {} } } },
     'MAX': { WebViewHandler: {} },
     'a frame': { parent: {} },
   }
