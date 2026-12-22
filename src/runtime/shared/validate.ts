@@ -38,6 +38,9 @@ export async function validateInitData(
 ): Promise<InitDataValidation> {
   if (!raw) return { valid: false, reason: 'missing' }
   if (!botToken) throw new Error('nuxt-miniapp-telegram-max: validateInitData needs the bot token')
+  const maxAge = options.maxAge ?? DEFAULT_MAX_AGE
+  // Compared with NaN, init data of any age would be fresh.
+  if (maxAge !== false && !(maxAge >= 0)) throw new Error(`nuxt-miniapp-telegram-max: maxAge is ${maxAge}, not a number of seconds or false`)
 
   // A repeated key is never signed data: `user=<forged>&<valid data>` would pass
   // the signature with the last `user`, while anyone re-reading the raw string
@@ -64,7 +67,6 @@ export async function validateInitData(
   const data = parseInitData(raw)
   if (data.authDate === null) return { valid: false, reason: 'malformed' }
 
-  const maxAge = options.maxAge ?? DEFAULT_MAX_AGE
   const now = Math.floor((options.now ?? Date.now()) / 1000)
   if (maxAge !== false && now - data.authDate > maxAge) {
     return { valid: false, reason: 'expired' }

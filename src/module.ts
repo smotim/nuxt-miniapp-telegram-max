@@ -5,7 +5,7 @@ import type { EarlyDetectOptions } from './early'
 
 export type * from './runtime/types'
 export type { InitDataFailure, InitDataValidation, ValidateInitDataOptions } from './runtime/shared/validate'
-export type { MiniAppRequest, RequireMiniAppInitDataOptions } from './runtime/server/utils/initData'
+export type { MiniAppRequest, MiniAppRequestFailure, RequireMiniAppInitDataOptions } from './runtime/server/utils/initData'
 
 export interface ModuleOptions {
   telegram: {

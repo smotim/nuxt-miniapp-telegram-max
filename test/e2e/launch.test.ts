@@ -6,6 +6,7 @@ import {
   createBrowserPage,
   createWebview,
   frameOfMessenger,
+  MAX_TOKEN,
   maxLaunch,
   requestsForScripts,
   sent,
@@ -14,12 +15,18 @@ import {
   text,
   waitForText,
 } from './messenger'
+import { signInitData, userFields } from '../signInitData'
 import { SCRIPTS } from './scripts'
 
 async function checkServer(page: NuxtPage) {
   await page.click('[data-test="check-server"]')
   await page.waitForFunction(() => document.querySelector('[data-test="server"]')?.textContent?.trim())
   return text(page, 'server')
+}
+
+async function refusal(headers: Record<string, string>) {
+  const response = await fetch('/api/me', { headers })
+  return { status: response.status, reason: (await response.json()).data?.reason }
 }
 
 const htmlClass = (page: Pick<NuxtPage, 'evaluate'>) => page.evaluate(() => document.documentElement.className)
@@ -197,9 +204,18 @@ describe('nuxt-miniapp-telegram-max', async () => {
       await page.goto(telegramLaunch(), { waitUntil: 'networkidle' })
       expect(await checkServer(page)).toBe('telegram:Ann')
 
-      const forged = await fetch('/api/me', { headers: { 'X-Telegram-Init-Data': 'auth_date=1&user=%7B%7D&hash=00' } })
-      expect(forged.status).toBe(401)
-      expect((await fetch('/api/me')).status).toBe(401)
+      expect(await refusal({ 'X-Telegram-Init-Data': 'auth_date=1&user=%7B%7D&hash=00' })).toEqual({ status: 401, reason: 'signature' })
+      expect(await refusal({})).toEqual({ status: 401, reason: 'missing' })
+    })
+
+    describe('of an app in Telegram only', () => {
+      beforeEach(() => startServer({ env: { NUXT_MINI_APPS_MAX_BOT_TOKEN: '' } }))
+      afterEach(() => startServer())
+
+      it('refuses MAX: the header may come from anyone', async () => {
+        const initData = signInitData(userFields({ id: 2, first_name: 'Max' }), MAX_TOKEN)
+        expect(await refusal({ 'X-Max-Init-Data': initData })).toEqual({ status: 401, reason: 'unconfigured' })
+      })
     })
   })
 })

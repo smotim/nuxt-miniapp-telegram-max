@@ -103,6 +103,11 @@ describe('validateInitData', () => {
     expect((await validateInitData(PHP_SIGNED, BOT_TOKEN, { now: dayLater, maxAge: false })).valid).toBe(true)
   })
 
+  it('does not take a maxAge that is not a number for no limit', async () => {
+    await expect(validateInitData(PHP_SIGNED, BOT_TOKEN, { maxAge: Number(undefined) })).rejects.toThrow('maxAge is NaN')
+    await expect(validateInitData(PHP_SIGNED, BOT_TOKEN, { maxAge: -1 })).rejects.toThrow('maxAge is -1')
+  })
+
   it('needs a bot token', async () => {
     await expect(validateInitData(PHP_SIGNED, '')).rejects.toThrow('bot token')
   })
