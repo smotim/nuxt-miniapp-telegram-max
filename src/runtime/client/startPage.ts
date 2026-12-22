@@ -28,7 +28,10 @@ export function openStartPage(nuxtApp: NuxtApp, { param, query, pending }: Start
   const route = page.pathname + page.search + page.hash
   // The page from the server is on the screen, and the app may leave it only when it is hydrated.
   if (nuxtApp.payload.serverRendered) {
-    nuxtApp.hooks.hookOnce('app:suspense:resolve', () => void nuxtApp.$router.replace(route))
+    // By then Nuxt has a handler too, which goes to the query of a prerendered page. The last one wins.
+    nuxtApp.hooks.hookOnce('app:beforeMount', () => {
+      nuxtApp.hooks.hookOnce('app:suspense:resolve', () => void nuxtApp.$router.replace(route))
+    })
     return
   }
 
