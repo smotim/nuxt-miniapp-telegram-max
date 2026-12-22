@@ -120,12 +120,13 @@ describe('connectSdk', () => {
   })
 })
 
-describe('connectSdk with the script on the page already', () => {
+describe('connectSdk in an app that has the script itself', () => {
+  /** As in Telegram's guide: not the address of the module. */
   function tagOfApp(async: boolean): HTMLScriptElement {
     const tag = document.createElement('script')
     tag.async = async
     vi.spyOn(document, 'scripts', 'get').mockReturnValue([tag] as unknown as HTMLCollectionOf<HTMLScriptElement>)
-    vi.spyOn(tag, 'src', 'get').mockReturnValue(SRC)
+    vi.spyOn(tag, 'src', 'get').mockReturnValue('https://telegram.org/js/telegram-web-app.js?65')
     return tag
   }
 
@@ -148,5 +149,32 @@ describe('connectSdk with the script on the page already', () => {
     void connectSdk(launch, SRC, vi.fn())
     await vi.advanceTimersByTimeAsync(0)
     expect(files()).toHaveLength(1)
+  })
+
+  it('goes over to the copy the app runs later: the messenger talks to that one', async () => {
+    vi.stubGlobal('Telegram', { WebApp: sdk })
+    const attach = vi.fn()
+    await connectSdk(launch, SRC, attach)
+    // Anything that loads, an image too.
+    document.dispatchEvent(new Event('load'))
+    expect(attach).toHaveBeenCalledOnce()
+
+    const copy = { ...sdk }
+    vi.stubGlobal('Telegram', { WebApp: copy })
+    document.dispatchEvent(new Event('load'))
+    document.dispatchEvent(new Event('load'))
+    expect(attach.mock.calls.map(([attached]) => attached)).toEqual([sdk, copy])
+    expect(attach.mock.lastCall![0]).toBe(copy)
+  })
+
+  it('stays with the first copy in a frame: the web version talks to every one', async () => {
+    vi.stubGlobal('parent', {})
+    vi.stubGlobal('Telegram', { WebApp: sdk })
+    const attach = vi.fn()
+    await connectSdk(launch, SRC, attach)
+
+    vi.stubGlobal('Telegram', { WebApp: { ...sdk } })
+    document.dispatchEvent(new Event('load'))
+    expect(attach).toHaveBeenCalledOnce()
   })
 })

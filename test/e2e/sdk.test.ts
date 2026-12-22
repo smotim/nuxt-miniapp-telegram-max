@@ -107,8 +107,23 @@ describe('the SDK of a messenger', async () => {
     letThrough()
     await waitForText(page, 'sdk-missing', 'false')
 
-    expect(await page.locator('script[src$="telegram-web-app.js"]').count()).toBe(1)
+    expect(await page.locator('script[src*="telegram-web-app.js"]').count()).toBe(1)
     expect(await telegramVersion(page)).toBe('9.1')
+  })
+
+  it('gives way to a copy the app runs later, which the messenger talks to from then on', async () => {
+    const page = await openInTelegram({ path: '/events/5' })
+    await page.click('[data-test="to-next"]')
+    await waitForText(page, 'event', '6')
+    await page.addScriptTag({ url: 'https://telegram.org/js/telegram-web-app.js?65' })
+
+    await fromTelegram(page, 'back_button_pressed')
+    await waitForText(page, 'event', '5')
+    const confirmed = page.evaluate(() => window.__miniApp.sdk.showConfirm('Sure?'))
+    await waitForSent(page, 'web_app_open_popup')
+    await fromTelegram(page, 'popup_closed', { button_id: 'ok' })
+    expect(await confirmed).toBe(true)
+    expect(await sent(page, 'web_app_ready')).toHaveLength(1)
   })
 
   describe('and its back button', () => {

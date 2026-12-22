@@ -152,6 +152,11 @@ describe('an SDK that comes late', () => {
     expect(calls).toEqual(['expand', 'no swipes', 'ready', 'confirm closing'])
     expect(button.visible).toBe(true)
 
+    // The app has run the script once more: what it wanted before the first copy is old news.
+    const copy = fakeTelegram()
+    pending.handOver(copy.sdk)
+    expect(copy.calls).toEqual([])
+
     page.unmount()
     vi.runAllTimers()
     expect(calls.at(-1)).toBe('close at once')

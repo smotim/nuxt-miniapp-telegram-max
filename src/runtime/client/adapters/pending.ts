@@ -15,6 +15,9 @@ export function createPendingSdk(): { sdk: WebMiniAppSdk, handOver: (next: MiniA
       setVerticalSwipes: (enabled: boolean) => void asked.set('swipes', next => next.setVerticalSwipes(enabled)),
       setClosingConfirmation: (enabled: boolean) => void asked.set('closing', next => next.setClosingConfirmation(enabled)),
     }),
-    handOver: next => asked.forEach(ask => ask(next)),
+    handOver: (next) => {
+      asked.forEach(ask => ask(next))
+      asked.clear()
+    },
   }
 }

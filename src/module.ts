@@ -1,4 +1,4 @@
-import { addImports, addPlugin, addServerHandler, addServerImports, createResolver, defineNuxtModule, findPath } from '@nuxt/kit'
+import { addImports, addPlugin, addServerHandler, addServerImports, createResolver, defineNuxtModule, findPath, useLogger } from '@nuxt/kit'
 import { defu } from 'defu'
 import { CLASS_PREFIX, earlyDetect, STORAGE_PREFIX } from './early'
 import type { EarlyDetectOptions } from './early'
@@ -89,6 +89,14 @@ export default defineNuxtModule<ModuleOptions>({
       telegramBotToken: '',
       maxBotToken: '',
     })
+
+    const ownScript = nuxt.options.app.head.script?.map(({ src }) => String(src)).find(src => /\/(?:telegram|max)-web-app\.js/.test(src))
+    if (ownScript) {
+      useLogger('nuxt-miniapp-telegram-max').warn(
+        `app.head.script has ${ownScript}. Remove it: the module loads the messenger's script itself, and only inside the messenger. `
+        + 'The address of your own copy goes into miniApps.telegram.sdkUrl or miniApps.max.sdkUrl.',
+      )
+    }
 
     if (options.earlyDetect) {
       const early: EarlyDetectOptions = {
