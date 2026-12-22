@@ -10,8 +10,6 @@ export default defineNuxtConfig({
   },
   compatibilityDate: 'latest',
   miniApps: {
-    telegram: { sdkUrl: '/fake-telegram.js' },
-    max: { sdkUrl: '/fake-max.js' },
     sdkTimeout: 2_000,
     colorSchemeAttribute: 'data-color-scheme',
   },
