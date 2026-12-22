@@ -42,6 +42,11 @@ describe('parseInitData', () => {
     expect(parseInitData(PHP_SIGNED).chatJoinRequestQueryId).toBeUndefined()
   })
 
+  it('leaves out what MAX sends as null', () => {
+    const user = encodeURIComponent('{"id":2,"first_name":"Max","last_name":"","username":null,"photo_url":null}')
+    expect(parseInitData(`user=${user}&auth_date=1`).user).toEqual({ id: 2, first_name: 'Max', last_name: '' })
+  })
+
   it('leaves out JSON it cannot read', () => {
     expect(parseInitData('user=%7Bbroken&auth_date=x').user).toBeUndefined()
     expect(parseInitData('auth_date=x').authDate).toBeNull()

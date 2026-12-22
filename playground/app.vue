@@ -75,7 +75,7 @@ async function popup() {
     message: 'A native popup, or your own dialog where the client has none.',
     buttons: [{ id: 'yes', type: 'default', text: 'Yes' }, { type: 'cancel' }],
   })
-  popupResult.value = answer ? `Pressed: ${await answer}` : 'No native popups here — draw your own.'
+  popupResult.value = answer ? `Pressed: ${await answer ?? 'nothing'}` : 'No native popups here — draw your own.'
 }
 
 async function checkServer() {

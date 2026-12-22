@@ -43,8 +43,13 @@ export interface MiniAppInitData {
   fields: Readonly<Record<string, string>>
 }
 
-export type ShareStatus = 'shared' | 'cancelled' | 'unsupported'
-export type DownloadStatus = 'downloading' | 'cancelled' | 'unsupported'
+/**
+ * What became of a request the messenger answers with a window of its own.
+ * `cancelled` is the user's decision. After `unsupported` (the client is too
+ * old) and `failed` (it could not do it, or never answered) offer another way.
+ */
+export type ShareStatus = 'shared' | 'cancelled' | 'failed' | 'unsupported'
+export type DownloadStatus = 'downloading' | 'cancelled' | 'failed' | 'unsupported'
 
 export type HapticImpactStyle = 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'
 export type HapticNotificationType = 'error' | 'success' | 'warning'
@@ -59,16 +64,19 @@ export interface MiniAppHaptics {
 
 /**
  * A popup button, by Telegram's rule: `default` and `destructive` need a text,
- * `ok`, `close` and `cancel` get the client's own.
+ * `ok`, `close` and `cancel` get the client's own (a text given to them is for
+ * the dialog you draw where there is no native one). The `id` is the answer;
+ * those three may go without it and then answer with their type.
  */
-export type MiniAppPopupButton = { id?: string } & (
-  | { type: 'default' | 'destructive', text: string }
-  | { type: 'ok' | 'close' | 'cancel', text?: string }
-)
+export type MiniAppPopupButton
+  = | { id: string, type: 'default' | 'destructive', text: string }
+    | { id?: string, type: 'ok' | 'close' | 'cancel', text?: string }
 
+/** Telegram takes a title of up to 64 characters, a message of up to 256 and up to three buttons. */
 export interface MiniAppPopupParams {
   title?: string
   message: string
+  /** Default: one `ok` button. */
   buttons?: MiniAppPopupButton[]
 }
 
@@ -98,7 +106,10 @@ interface MiniAppSdkBase {
   setVerticalSwipes(enabled: boolean): void
   setClosingConfirmation(enabled: boolean): void
 
-  /** In the external browser from a mini app, in a new tab on the website. */
+  /**
+   * In the external browser from a mini app, in a new tab on the website.
+   * `mailto:` and `tel:` go to the system; anything else but web links is ignored.
+   */
   openLink(url: string): void
   /** A link of the messenger itself (t.me, max.ru) opens inside it; any other — like `openLink`. */
   openInternalLink(url: string): void
@@ -111,11 +122,17 @@ interface MiniAppSdkBase {
    */
   pushBackButton(handler: () => void): () => void
 
-  /** Native popup; `null` when the client has none — show your own. Resolves to the pressed button id. */
-  showPopup(params: MiniAppPopupParams): Promise<string> | null
-  /** Native confirm; `null` like `showPopup`. */
+  /**
+   * Native popup; `null` instead of a promise when the client has none or the
+   * popup does not fit it — show your own. Resolves to the `id` of the pressed
+   * button, or to null when the user closed the popup without any. One asked
+   * for while another is open waits for its turn.
+   */
+  showPopup(params: MiniAppPopupParams): Promise<string | null> | null
+  /** Native confirm; `null` like `showPopup`. Closing it is a refusal. */
   showConfirm(message: string): Promise<boolean> | null
 
+  /** Asks the user and hands the file to the messenger; it takes only https. Call it on a tap. */
   downloadFile(url: string, fileName: string): Promise<DownloadStatus>
   canSharePreparedMessage(): boolean
   /** Asks the user to let the bot write first (Telegram only). */
@@ -126,13 +143,14 @@ interface MiniAppSdkBase {
 export interface TelegramMiniAppSdk extends MiniAppSdkBase {
   readonly client: 'telegram'
   readonly raw: TelegramWebApp
-  /** Forwards a message prepared with `savePreparedInlineMessage`. */
+  /** Forwards a message prepared with `savePreparedInlineMessage`. Call it on a tap. */
   sharePreparedMessage(messageId: string): Promise<ShareStatus>
 }
 
 export interface MaxMiniAppSdk extends MiniAppSdkBase {
   readonly client: 'max'
   readonly raw: MaxWebApp
+  /** Forwards a message the bot has sent. Call it on a tap. */
   sharePreparedMessage(message: MaxPreparedMessage): Promise<ShareStatus>
 }
 
@@ -193,6 +211,8 @@ export interface TelegramWebApp {
   version?: string
   colorScheme?: ColorScheme
   themeParams?: ThemeParams
+  /** Every method exists in every client; in one too old for it the method throws. */
+  isVersionAtLeast?(version: string): boolean
   ready?(): void
   close?(): void
   expand?(): void
@@ -202,9 +222,10 @@ export interface TelegramWebApp {
   disableClosingConfirmation?(): void
   openLink?(url: string): void
   openTelegramLink?(url: string): void
-  onEvent?(event: string, callback: () => void): void
-  offEvent?(event: string, callback: () => void): void
-  showPopup?(params: MiniAppPopupParams, callback?: (buttonId: string) => void): void
+  onEvent?(event: string, callback: (data: Record<string, unknown>) => void): void
+  offEvent?(event: string, callback: (data: Record<string, unknown>) => void): void
+  /** `buttonId` is null when the popup was closed without a button. */
+  showPopup?(params: MiniAppPopupParams, callback?: (buttonId: string | null) => void): void
   showConfirm?(message: string, callback?: (confirmed: boolean) => void): void
   downloadFile?(params: { url: string, file_name: string }, callback?: (accepted: boolean) => void): void
   shareMessage?(messageId: string, callback?: (sent: boolean) => void): void

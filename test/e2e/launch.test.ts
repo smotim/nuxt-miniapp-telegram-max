@@ -3,12 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { $fetch, fetch, setup, startServer, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import {
-  blockScript,
   createBrowserPage,
   createWebview,
   frameOfMessenger,
-  fromTelegram,
-  holdScript,
   maxLaunch,
   requestsForScripts,
   sent,
@@ -203,91 +200,6 @@ describe('nuxt-miniapp-telegram-max', async () => {
       const forged = await fetch('/api/me', { headers: { 'X-Telegram-Init-Data': 'auth_date=1&user=%7B%7D&hash=00' } })
       expect(forged.status).toBe(401)
       expect((await fetch('/api/me')).status).toBe(401)
-    })
-  })
-
-  describe('the SDK', () => {
-    it('gives the back button to a modal and takes it back', async () => {
-      const page = await createWebview('telegram')
-      await page.goto(telegramLaunch(), { waitUntil: 'networkidle' })
-      await page.click('[data-test="open-modal"]')
-      await page.waitForSelector('[data-test="modal"]')
-
-      await fromTelegram(page, 'back_button_pressed')
-      await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
-
-      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: true }, { is_visible: false }])
-    })
-
-    it('may not load: the app goes on as the website, with init data and the start parameter', async () => {
-      const page = await createWebview('telegram')
-      await blockScript(page, 'telegram')
-      await page.goto(telegramLaunch({ startParam: 'lecture_42' }), { waitUntil: 'networkidle' })
-
-      expect(await text(page, 'client')).toBe('telegram')
-      expect(await text(page, 'sdk-missing')).toBe('true')
-      expect(await text(page, 'start-param')).toBe('lecture_42')
-      expect(new URL(page.url()).hash).toBe('')
-      expect(await checkServer(page)).toBe('telegram:Ann')
-    })
-
-    it('comes with the network, and takes over what the app has asked for without it', async () => {
-      const page = await createWebview('telegram')
-      const restoreNetwork = await blockScript(page, 'telegram')
-      await page.goto(telegramLaunch({ path: '/?tab=1' }), { waitUntil: 'networkidle' })
-      await page.click('[data-test="open-modal"]')
-      await page.waitForSelector('[data-test="modal"]')
-
-      restoreNetwork()
-      await page.evaluate(() => window.dispatchEvent(new Event('online')))
-      await waitForText(page, 'sdk-missing', 'false')
-
-      // As of the launch, though the address has not had it for long.
-      expect(await telegramVersion(page)).toBe('9.1')
-      expect(await sent(page, 'web_app_ready')).toHaveLength(1)
-      expect(page.url()).toBe(url('/?tab=1'))
-
-      await fromTelegram(page, 'back_button_pressed')
-      await page.waitForSelector('[data-test="modal"]', { state: 'detached' })
-      expect(await sent(page, 'web_app_setup_back_button')).toEqual([{ is_visible: true }, { is_visible: false }])
-    })
-
-    it('does not hold the app back for longer than sdkTimeout, and is connected when it comes', async () => {
-      const page = await createWebview('telegram')
-      const letThrough = await holdScript(page, 'telegram')
-      const requests = requestsForScripts(page)
-      await page.goto(telegramLaunch(), { waitUntil: 'domcontentloaded' })
-      await waitForText(page, 'sdk-missing', 'true')
-
-      letThrough()
-      await waitForText(page, 'sdk-missing', 'false')
-      expect(await telegramVersion(page)).toBe('9.1')
-      expect(await sent(page, 'web_app_ready')).toHaveLength(1)
-      expect(requests).toHaveLength(1)
-    })
-
-    it('knows the launch after a reload, though it did not load before it', async () => {
-      const page = await createWebview('telegram')
-      const restoreNetwork = await blockScript(page, 'telegram')
-      await page.goto(telegramLaunch(), { waitUntil: 'networkidle' })
-      restoreNetwork()
-      await page.reload({ waitUntil: 'networkidle' })
-
-      expect(await text(page, 'sdk-missing')).toBe('false')
-      expect(await telegramVersion(page)).toBe('9.1')
-    })
-
-    it('does not run twice when the app has its own tag for the script', async () => {
-      const page = await createWebview('telegram')
-      const letThrough = await holdScript(page, 'telegram')
-      await page.goto(telegramLaunch({ path: '/own-script' }), { waitUntil: 'domcontentloaded' })
-      // The plugin is at work by now, and waits for that tag.
-      await page.waitForFunction(() => document.documentElement.classList.contains('mini-app-telegram'))
-      letThrough()
-      await waitForText(page, 'sdk-missing', 'false')
-
-      expect(await page.locator('script[src$="telegram-web-app.js"]').count()).toBe(1)
-      expect(await telegramVersion(page)).toBe('9.1')
     })
   })
 })

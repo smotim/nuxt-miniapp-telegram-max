@@ -69,10 +69,11 @@ function decode(value: string): string {
   }
 }
 
+/** MAX sends what the user has not filled in as `null`: here a missing field is always just missing. */
 function parseJson<T>(value: string | undefined): T | undefined {
   if (!value) return undefined
   try {
-    const parsed: unknown = JSON.parse(value)
+    const parsed: unknown = JSON.parse(value, (_, field: unknown) => field ?? undefined)
     return parsed && typeof parsed === 'object' ? parsed as T : undefined
   }
   catch {

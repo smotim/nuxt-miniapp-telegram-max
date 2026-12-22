@@ -7,49 +7,6 @@ export type RawSdk = TelegramWebApp | MaxWebApp
 /** The wait before a script that did not load is asked for again; doubles every time. */
 const RETRY_DELAY_MS = 5_000
 
-/** How long a native dialog may stay unanswered before it counts as the fallback status. */
-export const NATIVE_RESPONSE_TIMEOUT_MS = 30_000
-
-/**
- * Calls the SDK and swallows what it throws or rejects. Old clients expose
- * methods they cannot run, and MAX in a browser rejects the promise of every
- * haptic call — an unhandled rejection per tap otherwise.
- */
-export function callSdkSafely(action: () => unknown): void {
-  try {
-    const result = action()
-    if (result instanceof Promise) result.catch(() => {})
-  }
-  catch {
-    // The client exposes the method but cannot run it.
-  }
-}
-
-/** A callback-style SDK call as a promise that settles with `timeoutStatus` if the client stays silent. */
-export function waitForSdkStatus<TStatus extends string>(
-  timeoutStatus: TStatus,
-  request: (settle: (status: TStatus) => void) => void,
-): Promise<TStatus> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const timer = setTimeout(() => settle(timeoutStatus), NATIVE_RESPONSE_TIMEOUT_MS)
-    function settle(status: TStatus) {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      resolve(status)
-    }
-
-    try {
-      request(settle)
-    }
-    catch (error) {
-      clearTimeout(timer)
-      reject(error)
-    }
-  })
-}
-
 function sdkOf(client: MessengerClient): RawSdk | undefined {
   const { Telegram, WebApp } = window as SdkWindow
   const sdks: Record<MessengerClient, RawSdk | undefined> = { telegram: Telegram?.WebApp, max: WebApp }

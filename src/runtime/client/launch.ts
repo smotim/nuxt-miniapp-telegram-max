@@ -172,7 +172,12 @@ export function restartOnNewLaunch(launch: Launch | null): void {
   })
 }
 
+/** What the messengers' scripts put on the page. */
 export interface SdkWindow {
-  Telegram?: { WebApp?: TelegramWebApp }
+  Telegram?: {
+    WebApp?: TelegramWebApp
+    /** The way Telegram's app talks to its script. */
+    WebView?: { receiveEvent?(event: string, data: Record<string, unknown>): void }
+  }
   WebApp?: MaxWebApp
 }

@@ -4,6 +4,7 @@ import type { Frame, Route } from 'playwright-core'
 import { onTestFinished } from 'vitest'
 import { createPage, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
+import type { useMiniApp } from '../../src/runtime/composables/useMiniApp'
 import { signInitData, userFields } from '../signInitData'
 import { SCRIPTS, scriptPath } from './scripts'
 
@@ -14,6 +15,8 @@ declare global {
   interface Window {
     /** What the page told the messenger: `[event, data]`. */
     __sent: Array<[event: string, data: Record<string, unknown>]>
+    /** The module as the app's own code sees it: `plugins/expose.client.ts` of the fixture. */
+    __miniApp: ReturnType<typeof useMiniApp>
   }
 }
 
@@ -124,15 +127,17 @@ export interface LaunchOptions {
   fragment?: string
   user?: string
   startParam?: string
+  /** Of Telegram's API in the client. */
+  version?: string
 }
 
 const TELEGRAM_THEME = JSON.stringify({ bg_color: '#17212b', text_color: '#f5f5f5' })
 
 /** The address Telegram opens a mini app at. */
-export function telegramLaunch({ path = '/', fragment, user = 'Ann', startParam }: LaunchOptions = {}): string {
+export function telegramLaunch({ path = '/', fragment, user = 'Ann', startParam, version = '9.1' }: LaunchOptions = {}): string {
   const extra: Record<string, string> = startParam ? { start_param: startParam } : {}
   const initData = signInitData(userFields({ id: 1, first_name: user }, extra), TELEGRAM_TOKEN)
-  const params = `tgWebAppData=${encodeURIComponent(initData)}&tgWebAppVersion=9.1&tgWebAppPlatform=ios&tgWebAppThemeParams=${encodeURIComponent(TELEGRAM_THEME)}`
+  const params = `tgWebAppData=${encodeURIComponent(initData)}&tgWebAppVersion=${version}&tgWebAppPlatform=ios&tgWebAppThemeParams=${encodeURIComponent(TELEGRAM_THEME)}`
   return url(`${path}#${fragment ? `${fragment}?` : ''}${params}`)
 }
 
@@ -146,6 +151,12 @@ export function maxLaunch({ path = '/', user = 'Max', startParam }: LaunchOption
 /** Data the page sent with this event, in order. */
 export function sent(page: NuxtPage, event: string): Promise<Array<Record<string, unknown>>> {
   return page.evaluate(event => window.__sent.filter(([name]) => name === event).map(([, data]) => data), event)
+}
+
+/** Waits for the page to send this event for the `count`-th time; the data it came with. */
+export async function waitForSent(page: NuxtPage, event: string, count = 1): Promise<Record<string, unknown>> {
+  await page.waitForFunction(([event, count]) => window.__sent.filter(([name]) => name === event).length >= count, [event, count] as const)
+  return (await sent(page, event))[count - 1]!
 }
 
 /** Telegram's app answers the page. */
