@@ -1,9 +1,12 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { setup, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import {
+  atStart,
   blockScript,
+  colorScheme,
   createWebview,
   fromMax,
   fromTelegram,
@@ -11,6 +14,7 @@ import {
   maxLaunch,
   requestsForScripts,
   sent,
+  setSystemColorScheme,
   telegramLaunch,
   telegramVersion,
   text,
@@ -18,6 +22,7 @@ import {
   waitForText,
 } from './messenger'
 import type { LaunchOptions } from './messenger'
+import { SCRIPTS } from './scripts'
 
 async function openInTelegram(options?: LaunchOptions): Promise<NuxtPage> {
   const page = await createWebview('telegram')
@@ -96,19 +101,58 @@ describe('the SDK of a messenger', async () => {
       expect(await text(page, 'sdk-missing')).toBe('false')
       expect(await telegramVersion(page)).toBe('9.1')
     })
+
+    it('leaves the theme of Telegram for the next launch to start with', async () => {
+      const page = await openInTelegram()
+      await blockScript(page, 'telegram')
+      await page.reload({ waitUntil: 'networkidle' })
+      expect(await text(page, 'sdk-missing')).toBe('true')
+      expect(await colorScheme(page)).toBe('light')
+
+      await page.reload({ waitUntil: 'networkidle' })
+      expect(await atStart(page)).toEqual(['mini-app-telegram', 'dark'])
+    })
+
+    it('does not stop the app where the page may not add a script by its address', async () => {
+      const page = await createWebview('telegram')
+      await page.route(url('/'), async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': 'require-trusted-types-for \'script\'' } })
+      })
+      await page.goto(telegramLaunch(), { waitUntil: 'networkidle' })
+
+      expect(await text(page, 'user')).toBe('Ann')
+      expect(await text(page, 'sdk-missing')).toBe('true')
+    })
   })
 
-  it('does not run twice when the app has its own tag for the script', async () => {
-    const page = await createWebview('telegram')
-    const letThrough = await holdScript(page, 'telegram')
-    await page.goto(telegramLaunch({ path: '/own-script' }), { waitUntil: 'domcontentloaded' })
-    // The plugin is at work by now, and waits for that tag.
-    await page.waitForFunction(() => document.documentElement.classList.contains('mini-app-telegram'))
-    letThrough()
-    await waitForText(page, 'sdk-missing', 'false')
+  describe('from a tag of the app itself', () => {
+    /** The tag, which has a version in its address, is slow enough for an app that does not wait for it to have started. */
+    async function createWebviewWithSlowTag(): Promise<NuxtPage> {
+      const page = await createWebview('telegram')
+      await page.route(({ search }) => search === '?65', async (route) => {
+        await sleep(500)
+        await route.fallback()
+      })
+      return page
+    }
 
-    expect(await page.locator('script[src*="telegram-web-app.js"]').count()).toBe(1)
-    expect(await telegramVersion(page)).toBe('9.1')
+    it('does not run twice', async () => {
+      const page = await createWebviewWithSlowTag()
+      await page.goto(telegramLaunch({ path: '/own-script' }), { waitUntil: 'networkidle' })
+
+      expect(await text(page, 'sdk-missing')).toBe('false')
+      expect(await page.locator('script[src*="telegram-web-app.js"]').count()).toBe(1)
+    })
+
+    it('knows the launch also where the address of the module is out of reach', async () => {
+      const page = await createWebviewWithSlowTag()
+      await page.route(SCRIPTS.telegram, route => route.abort())
+      await page.goto(telegramLaunch({ path: '/own-script' }), { waitUntil: 'networkidle' })
+
+      expect(await text(page, 'sdk-missing')).toBe('false')
+      expect(await telegramVersion(page)).toBe('9.1')
+    })
   })
 
   it('gives way to a copy the app runs later, which the messenger talks to from then on', async () => {
@@ -261,26 +305,79 @@ describe('the SDK of a messenger', async () => {
       expect(await granted).toBe(true)
     })
 
-    it('gets over a request the messenger has ignored', async () => {
+    interface TelegramRequest {
+      name: string
+      /** Runs in the page. */
+      ask: () => unknown
+      event: string
+      ignored: unknown
+      answer: [event: string, data?: Record<string, unknown>]
+      answered: unknown
+    }
+
+    // Telegram's script has to stop waiting as well, or it would refuse the next request.
+    it.each<TelegramRequest>([
+      {
+        name: 'a popup',
+        ask: () => window.__miniApp.sdk.showPopup({ message: 'Hi' }),
+        event: 'web_app_open_popup',
+        ignored: null,
+        answer: ['popup_closed', { button_id: 'ok' }],
+        answered: 'ok',
+      },
+      {
+        name: 'a message to share',
+        ask: () => {
+          const { sdk } = window.__miniApp
+          return sdk.client === 'telegram' && sdk.sharePreparedMessage('prepared')
+        },
+        event: 'web_app_send_prepared_message',
+        ignored: 'failed',
+        answer: ['prepared_message_sent'],
+        answered: 'shared',
+      },
+      {
+        name: 'a download',
+        ask: () => window.__miniApp.sdk.downloadFile('https://example.com/a.pdf', 'a.pdf'),
+        event: 'web_app_request_file_download',
+        ignored: 'failed',
+        answer: ['file_download_requested', { status: 'downloading' }],
+        answered: 'downloading',
+      },
+      {
+        name: 'write access',
+        ask: () => window.__miniApp.sdk.requestWriteAccess(),
+        event: 'web_app_request_write_access',
+        ignored: false,
+        answer: ['write_access_requested', { status: 'allowed' }],
+        answered: true,
+      },
+    ])('gets over a request the messenger has ignored: $name', async ({ ask, event, ignored, answer, answered }) => {
       const page = await openInTelegram()
-      const share = () => page.evaluate(() => {
-        const { sdk } = window.__miniApp
-        return sdk.client === 'telegram' ? sdk.sharePreparedMessage('prepared') : null
-      })
-      const ignored = share()
-      await waitForSent(page, 'web_app_send_prepared_message')
+      const first = page.evaluate(ask)
+      await waitForSent(page, event)
       await page.evaluate(() => {
         const later = Date.now() + 10_000
         Date.now = () => later
       })
       await page.click('body')
-      expect(await ignored).toBe('failed')
+      expect(await first).toBe(ignored)
 
-      // Telegram's script has stopped waiting as well, or it would refuse this one.
-      const next = share()
-      await waitForSent(page, 'web_app_send_prepared_message', 2)
-      await fromTelegram(page, 'prepared_message_sent')
-      expect(await next).toBe('shared')
+      const next = page.evaluate(ask)
+      await waitForSent(page, event, 2)
+      await fromTelegram(page, ...answer)
+      expect(await next).toBe(answered)
+    })
+
+    it('follows the theme, and not the scheme of the system', async () => {
+      const page = await openInTelegram()
+      expect(await colorScheme(page)).toBe('dark')
+      await setSystemColorScheme(page, 'dark')
+      await setSystemColorScheme(page, 'light')
+      expect(await colorScheme(page)).toBe('dark')
+
+      await fromTelegram(page, 'theme_changed', { theme_params: { bg_color: '#ffffff' } })
+      expect(await colorScheme(page)).toBe('light')
     })
 
     it('does not claim what an old client cannot do', async () => {
@@ -336,6 +433,13 @@ describe('the SDK of a messenger', async () => {
       await fromMax(page, 'WebAppDownloadFile', { requestId, status: 'downloading' })
 
       expect(await statuses).toEqual(['shared', 'cancelled', 'unsupported', 'failed', 'downloading'])
+    })
+
+    it('follows the scheme of the system: MAX has no theme of its own', async () => {
+      const page = await openInMax()
+      expect(await colorScheme(page)).toBe('light')
+      await setSystemColorScheme(page, 'dark')
+      expect(await colorScheme(page)).toBe('dark')
     })
 
     it('opens links inside or outside', async () => {

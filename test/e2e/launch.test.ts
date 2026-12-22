@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { $fetch, fetch, setup, startServer, url } from '@nuxt/test-utils/e2e'
 import type { NuxtPage } from '@nuxt/test-utils/e2e'
 import {
+  atStart,
+  colorScheme,
   createBrowserPage,
   createWebview,
   frameOfMessenger,
@@ -25,8 +27,8 @@ async function checkServer(page: NuxtPage) {
   return text(page, 'server')
 }
 
-async function refusal(headers: Record<string, string>) {
-  const response = await fetch('/api/me', { headers })
+async function refusal(headers: Record<string, string>, path = '/api/me') {
+  const response = await fetch(path, { headers })
   return { status: response.status, reason: (await response.json()).data?.reason }
 }
 
@@ -63,6 +65,7 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await text(page, 'client')).toBe('web')
       expect(requests).toEqual([])
       expect(await htmlClass(page)).not.toContain('mini-app-')
+      expect(await atStart(page)).toEqual(['', 'light'])
     })
 
     it('does not take launch parameters from a link opened in a browser', async () => {
@@ -106,10 +109,16 @@ describe('nuxt-miniapp-telegram-max', async () => {
       expect(await text(page, 'client')).toBe('telegram')
       expect(await text(page, 'user')).toBe('Ann')
       expect(await text(page, 'start-param')).toBe('lecture_42')
+      // The first scripts of the app find it there already. The theme is not known yet: only Telegram's script has it.
+      expect(await atStart(page)).toEqual(['mini-app-telegram', 'light'])
       expect(await htmlClass(page)).toContain('mini-app-telegram')
-      expect(await page.evaluate(() => document.documentElement.getAttribute('data-color-scheme'))).toBe('dark')
+      expect(await colorScheme(page)).toBe('dark')
       expect(await sent(page, 'web_app_ready')).toHaveLength(1)
       expect(requests).toEqual([SCRIPTS.telegram])
+
+      // The next launch starts with the theme of this one.
+      await page.reload({ waitUntil: 'networkidle' })
+      expect(await atStart(page)).toEqual(['mini-app-telegram', 'dark'])
     })
 
     it('starts in MAX', async () => {
@@ -236,6 +245,13 @@ describe('nuxt-miniapp-telegram-max', async () => {
 
       expect(await refusal({ 'X-Telegram-Init-Data': 'auth_date=1&user=%7B%7D&hash=00' })).toEqual({ status: 401, reason: 'signature' })
       expect(await refusal({})).toEqual({ status: 401, reason: 'missing' })
+    })
+
+    it('takes init data of an hour ago, but not where the route is stricter', async () => {
+      const hourAgo = String(Math.floor(Date.now() / 1000) - 3600)
+      const headers = { 'X-Telegram-Init-Data': signInitData(userFields({ id: 1, first_name: 'Ann' }, { auth_date: hourAgo }), TELEGRAM_TOKEN) }
+      expect((await fetch('/api/me', { headers })).status).toBe(200)
+      expect(await refusal(headers, '/api/fresh')).toEqual({ status: 401, reason: 'expired' })
     })
 
     describe('of an app in Telegram only', () => {

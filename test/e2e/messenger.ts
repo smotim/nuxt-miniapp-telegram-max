@@ -13,6 +13,8 @@ export const MAX_TOKEN = '2:max-test-token'
 
 declare global {
   interface Window {
+    /** <html> as a script of the app itself finds it in <head>. */
+    __atStart: [className: string, colorScheme: string | undefined]
     /** What the page told the messenger: `[event, data]`. */
     __sent: Array<[event: string, data: Record<string, unknown>]>
     /** The module as the app's own code sees it: `plugins/expose.client.ts` of the fixture. */
@@ -114,6 +116,25 @@ export async function waitForText(page: NuxtPage, test: string, expected: string
   await page.waitForFunction(([test, expected]) => (
     document.querySelector(`[data-test="${test}"]`)?.textContent?.trim() === expected
   ), [test, expected] as const)
+}
+
+export function atStart(page: NuxtPage): Promise<Window['__atStart']> {
+  return page.evaluate(() => window.__atStart)
+}
+
+export function colorScheme(page: NuxtPage): Promise<string | undefined> {
+  return page.evaluate(() => document.documentElement.dataset.colorScheme)
+}
+
+/** Switches the whole system, and waits for the page to hear of it: the event comes a frame after `matches` changes. */
+export async function setSystemColorScheme(page: NuxtPage, colorScheme: 'light' | 'dark'): Promise<void> {
+  const change = await page.evaluateHandle(scheme => ({
+    heard: new Promise<void>((resolve) => {
+      matchMedia(`(prefers-color-scheme: ${scheme})`).addEventListener('change', () => resolve(), { once: true })
+    }),
+  }), colorScheme)
+  await page.emulateMedia({ colorScheme })
+  await change.evaluate(({ heard }) => heard)
 }
 
 /** The version Telegram's script took from the launch; '6.0' when it saw none. */

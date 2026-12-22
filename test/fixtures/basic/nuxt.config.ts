@@ -2,6 +2,12 @@ import MiniApps from '../../../src/module'
 
 export default defineNuxtConfig({
   modules: [MiniApps],
+  app: {
+    head: {
+      // A script of the app itself: it goes by what the early one has done to <html>.
+      script: [{ innerHTML: 'window.__atStart = [document.documentElement.className, document.documentElement.dataset.colorScheme]' }],
+    },
+  },
   runtimeConfig: {
     miniApps: {
       telegramBotToken: '1:telegram-test-token',
