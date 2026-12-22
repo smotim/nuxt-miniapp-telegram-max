@@ -508,8 +508,10 @@ pnpm lint
 The end-to-end tests download the messengers' live scripts and play the
 messenger's side of the bridge.
 
-A tag `v*` publishes that version to npm through `.github/workflows/release.yml`
-(trusted publishing, with provenance): `npm version minor --sign-git-tag && git push --follow-tags`.
+To release a version, describe it in [CHANGELOG](./CHANGELOG.md) and run
+`npm version minor --sign-git-tag && git push --follow-tags`. The tag starts
+`.github/workflows/release.yml`: it publishes the package to npm (trusted
+publishing, with provenance) and its part of the changelog as a release on GitHub.
 
 ## License
 
