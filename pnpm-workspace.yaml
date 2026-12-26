@@ -10,3 +10,7 @@ allowBuilds:
 # minimatch 11. Remove once archiver accepts readdir-glob ^4.
 overrides:
   'readdir-glob@<4': ^4.0.0
+  # Every tar 7 has known holes, and @mapbox/node-pre-gyp accepts no other. It loads
+  # tar only to install and package binaries, which nitropack › @vercel/nft never asks
+  # it for. Remove once @vercel/nft ships without it: https://github.com/vercel/nft/pull/662.
+  '@mapbox/node-pre-gyp>tar': '-'
